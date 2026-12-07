@@ -3,6 +3,8 @@
 local ADDON_NAME, QR = ...
 
 QR.PREFIX = "|cffffd100Questie Relevancia:|r "
+local GetMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+QR.VERSION = (GetMetadata and GetMetadata(ADDON_NAME, "Version")) or "?"
 
 BINDING_HEADER_QUESTIERELEVANCIA = "Questie Relevancia"
 BINDING_NAME_QUESTIERELEVANCIA_TOGGLE = "Mostrar u ocultar la ventana"
@@ -396,6 +398,7 @@ local function PrintHelp()
 		"/qr orden  -  ordenar la barra de Questie por relevancia (sí/no)",
 		"/qr minimapa  -  muestra u oculta el botón del minimapa",
 		"/qr fondo  -  fondo de la ventana opaco o traslúcido",
+		"/qr version  -  qué versión está cargada",
 		"/qr perfil <equilibrado|rapido|equipo|historia|oro>  -  cambia qué se prioriza",
 		"/qr peso <xp|historia|cadena|equipo|oro|clase|mazmorra> <0 a 2>  -  ajusta un criterio",
 		"/qr pesos  -  muestra los pesos actuales",
@@ -429,6 +432,8 @@ local function HandleSlash(input)
 		QR.ToggleTrackerBadges()
 	elseif command == "orden" then
 		QR.ToggleTrackerSort()
+	elseif command == "version" or command == "versión" then
+		QR.Print("versión " .. QR.VERSION)
 	elseif command == "fondo" then
 		db.solidBackground = not db.solidBackground
 		QR.ApplyBackground()
@@ -509,7 +514,7 @@ local function OnQuestieReady()
 		QR.Print(format("listo. Otro addon (%s) también usa /qr: abrí esta ventana con /qrel o con el botón del minimapa.",
 			other))
 	else
-		QR.Print("listo. Abrí la ventana con /qr o con el botón del minimapa.")
+		QR.Print(format("%s listo. Abrí la ventana con /qr o con el botón del minimapa.", QR.VERSION))
 	end
 
 	if Questie.API.RegisterForQuestUpdates then
@@ -565,7 +570,12 @@ events:SetScript("OnEvent", function(self, event, arg1)
 			QR.Print("necesita Questie instalado y activado.")
 			return
 		end
-		Questie.API.RegisterOnReady(OnQuestieReady)
+		Questie.API.RegisterOnReady(function()
+			local ok, problem = pcall(OnQuestieReady)
+			if not ok then
+				QR.Print("no pude arrancar: " .. tostring(problem) .. " (mandale este mensaje a quien te pasó el addon)")
+			end
+		end)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		QR.Tracker.OnCombatEnded()
 	elseif event == "PLAYER_LEVEL_UP" or event == "PLAYER_EQUIPMENT_CHANGED" then

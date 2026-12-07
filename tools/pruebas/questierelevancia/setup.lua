@@ -114,7 +114,7 @@ function TrackerUtils:GetSortedQuestIds()
 		if za ~= zb then return za < zb end
 		return (LibQuestieDB.Quest.Get(a, "questLevel") or 0) < (LibQuestieDB.Quest.Get(b, "questLevel") or 0)
 	end)
-	return ids, details
+	return ids, details, "extra"
 end
 TrackerUtils.ShowQuestLog = function(_, quest) T.shown = { "log", quest.Id } end
 QuestieLoader:ImportModule("QuestieCompat").OpenWorldMap = function(id) T.shown = { "map", id } end

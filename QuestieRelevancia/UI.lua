@@ -667,6 +667,7 @@ end
 
 function QR.CreateWindow()
 	local frame = CreateFrame("Frame", "QuestieRelevanciaFrame", UIParent, "BackdropTemplate")
+	frame:Hide()
 	frame:SetSize(WIDTH, HEIGHT)
 	frame:SetPoint("CENTER")
 	frame:SetFrameStrata("HIGH")
@@ -689,7 +690,7 @@ function QR.CreateWindow()
 
 	local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	title:SetPoint("TOP", 0, -18)
-	title:SetText("Questie Relevancia")
+	title:SetText("Questie Relevancia " .. (QR.VERSION or ""))
 
 	local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", -6, -6)

@@ -86,6 +86,23 @@ local function SortIds(ids, details)
 end
 Tracker.SortIds = SortIds
 
+--- ¿Cada zona aparece en un solo bloque? (si no, Questie repetiría su título)
+function Tracker.ZonesTogether(ids, details)
+	local seen, last = {}, nil
+	for _, questId in ipairs(ids) do
+		local detail = details[questId]
+		local zone = detail and detail.zoneName or ""
+		if zone ~= last then
+			if seen[zone] then
+				return false
+			end
+			seen[zone] = true
+			last = zone
+		end
+	end
+	return true
+end
+
 function Tracker.Install()
 	if Tracker.installed then
 		return
@@ -95,7 +112,7 @@ function Tracker.Install()
 
 	if type(LineBuilder.AddTitle) == "function" then
 		local original = LineBuilder.AddTitle
-		LineBuilder.AddTitle = function(options, ...)
+		local function AddBadge(options)
 			if type(options) == "table" and options.clickMode == "quest" and type(options.target) == "table"
 				and type(options.text) == "string" then
 				local db = QR.DB()
@@ -106,6 +123,9 @@ function Tracker.Install()
 					options.colored = true
 				end
 			end
+		end
+		LineBuilder.AddTitle = function(options, ...)
+			pcall(AddBadge, options)
 			return original(options, ...)
 		end
 		Tracker.hookedTitles = true
@@ -113,13 +133,25 @@ function Tracker.Install()
 
 	if type(TrackerUtils.GetSortedQuestIds) == "function" then
 		local original = TrackerUtils.GetSortedQuestIds
-		TrackerUtils.GetSortedQuestIds = function(self, ...)
-			local ids, details = original(self, ...)
+		local function Sorted(ids, details, ...)
 			local db = QR.DB()
-			if db and db.sortTracker and type(ids) == "table" and next(QR.scores) then
-				pcall(SortIds, ids, details)
+			if db and db.sortTracker and type(ids) == "table" and type(details) == "table" and next(QR.scores) then
+				local backup = {}
+				for i, questId in ipairs(ids) do
+					backup[i] = questId
+				end
+				local ok = pcall(SortIds, ids, details)
+				if not ok or not Tracker.ZonesTogether(ids, details) then
+					-- Algo salió distinto de lo esperado: queda el orden de Questie, tal cual.
+					for i, questId in ipairs(backup) do
+						ids[i] = questId
+					end
+				end
 			end
-			return ids, details
+			return ids, details, ...
+		end
+		TrackerUtils.GetSortedQuestIds = function(self, ...)
+			return Sorted(original(self, ...))
 		end
 		Tracker.hookedSort = true
 	end

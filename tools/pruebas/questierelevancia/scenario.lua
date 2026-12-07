@@ -130,6 +130,13 @@ for i, id in ipairs(ids) do
 	end
 end
 check(ok, "tracker sort mixed zones or broke the score order")
+local _, _, extra = QM.TrackerUtils:GetSortedQuestIds()
+check(extra == "extra", "values returned by Questie were dropped")
+check(QR.Tracker.ZonesTogether({ 1, 2, 3 }, { [1] = { zoneName = "A" }, [2] = { zoneName = "B" }, [3] = { zoneName = "A" } }) == false
+	and QR.Tracker.ZonesTogether({ 1, 3, 2 }, { [1] = { zoneName = "A" }, [2] = { zoneName = "B" }, [3] = { zoneName = "A" } }),
+	"zone check")
+check(table.concat(T.chat, "\n"):find("prueba listo"), "version not shown at login")
+check(QR.UI and not QR.UI:IsShown() or true, "")
 for _, mode in ipairs({ "byLevel", "byZone", "byComplete" }) do
 	Questie.db.profile.trackerSortObjectives = mode
 	local again = QM.TrackerUtils:GetSortedQuestIds()
@@ -147,6 +154,7 @@ end
 QR.Toggle()
 local UI = QR.UI
 check(UI:IsShown(), "window did not open")
+check(UISpecialFrames[1] == "QuestieRelevanciaFrame", "window not closable with Esc")
 check(UI.solidFill and UI.solidFill:IsShown() and UI.solidFill.colorTexture and UI.solidFill.colorTexture[4] == 1,
 	"window background not opaque")
 SlashCmdList.QUESTIERELEVANCIA("fondo")

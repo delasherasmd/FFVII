@@ -143,6 +143,7 @@ function GetCursorPosition() return 900, 600 end
 function IsModifiedClick() return false end
 function ChatEdit_InsertLink() end
 function InCombatLockdown() return T.combat end
+C_AddOns = { GetAddOnMetadata = function(_, field) if field == "Version" then return "prueba" end end }
 
 -- Jugador
 P = { level = 10, classFile = "WARRIOR", classBit = 1, raceBit = 1, raceId = 1, zone = 12, gear = {}, talents = {}, inGroup = false }
