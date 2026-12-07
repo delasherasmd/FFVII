@@ -29,7 +29,9 @@ function Tracker.BadgeText(result)
 	if icons ~= "" then
 		parts[#parts + 1] = icons
 	end
-	if result.tags.equipo and result.gearGain then
+	if result.tags.equipo and result.gearPercent then
+		parts[#parts + 1] = format("|cff20ff20+%d%%|r", result.gearPercent)
+	elseif result.tags.equipo and result.gearGain then
 		parts[#parts + 1] = format("|cff20ff20+%d|r", result.gearGain)
 	end
 	return table.concat(parts, " ")
@@ -54,25 +56,26 @@ function Tracker.SetResults(results)
 	return changed
 end
 
+--- Ordena las misiones del seguimiento por puntaje sin separar las zonas: Questie pone el
+--- título de la zona cada vez que cambia, así que si se mezclan aparece repetido ("The Barrens"
+--- dos o tres veces). Las zonas quedan en el orden de Questie y adentro de cada una, por puntaje.
 local function SortIds(ids, details)
-	local sortMode = Questie and Questie.db and Questie.db.profile and Questie.db.profile.trackerSortObjectives
-	local byZone = type(sortMode) == "string" and sortMode:find("^byZone") ~= nil
 	local position, groupOrder = {}, {}
+	local function Group(questId)
+		local detail = details and details[questId]
+		return detail and detail.zoneName or ""
+	end
 	for index, questId in ipairs(ids) do
 		position[questId] = index
-		local group = details and details[questId] and details[questId].zoneName or ""
+		local group = Group(questId)
 		if not groupOrder[group] then
 			groupOrder[group] = index
 		end
 	end
 	table.sort(ids, function(a, b)
-		if byZone then
-			-- Agrupado por zona: se respetan los grupos y se ordena adentro de cada uno.
-			local groupA = groupOrder[details[a] and details[a].zoneName or ""]
-			local groupB = groupOrder[details[b] and details[b].zoneName or ""]
-			if groupA ~= groupB then
-				return groupA < groupB
-			end
+		local groupA, groupB = groupOrder[Group(a)], groupOrder[Group(b)]
+		if groupA ~= groupB then
+			return groupA < groupB
 		end
 		local scoreA, scoreB = QR.scores[a] or -1, QR.scores[b] or -1
 		if scoreA ~= scoreB then

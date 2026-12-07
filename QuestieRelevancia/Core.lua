@@ -33,6 +33,7 @@ local DEFAULTS = {
 	levelFlags = { hechas = false, bloqueadas = true, relleno = true },
 	dungeonMode = "mio",
 	gearFilter = "todas",
+	solidBackground = true, -- ventana con fondo opaco
 }
 
 local db
@@ -394,6 +395,7 @@ local function PrintHelp()
 		"/qr seguimiento  -  puntaje e íconos en la barra de Questie (sí/no)",
 		"/qr orden  -  ordenar la barra de Questie por relevancia (sí/no)",
 		"/qr minimapa  -  muestra u oculta el botón del minimapa",
+		"/qr fondo  -  fondo de la ventana opaco o traslúcido",
 		"/qr perfil <equilibrado|rapido|equipo|historia|oro>  -  cambia qué se prioriza",
 		"/qr peso <xp|historia|cadena|equipo|oro|clase|mazmorra> <0 a 2>  -  ajusta un criterio",
 		"/qr pesos  -  muestra los pesos actuales",
@@ -427,6 +429,10 @@ local function HandleSlash(input)
 		QR.ToggleTrackerBadges()
 	elseif command == "orden" then
 		QR.ToggleTrackerSort()
+	elseif command == "fondo" then
+		db.solidBackground = not db.solidBackground
+		QR.ApplyBackground()
+		QR.Print(db.solidBackground and "fondo opaco." or "fondo traslúcido.")
 	elseif command == "minimapa" then
 		db.minimap.hide = not db.minimap.hide
 		if QR.minimapButton then

@@ -165,6 +165,21 @@ function QR.QuestTooltip(owner, result)
 	local levelDiff = result.level - (QR.context and QR.context.level or result.level)
 	GameTooltip:AddLine(format("Nivel %d (requiere %d, %s%d respecto de tu nivel)%s", result.level, result.requiredLevel,
 		levelDiff >= 0 and "+" or "", levelDiff, zoneName ~= "" and (" - " .. zoneName) or ""), 1, 1, 1)
+	-- Lo que baja o sube la prioridad: esfuerzo, grupo, lo hecho y la distancia.
+	if result.complete ~= 1 and result.effort then
+		local effortText = result.effort < 1.6 and "bajo" or (result.effort < 2.6 and "medio" or "alto")
+		local count = result.objectiveCount or 0
+		GameTooltip:AddLine(format("Esfuerzo %s%s%s", effortText,
+			count > 0 and format(" (%d %s)", count, count == 1 and "objetivo" or "objetivos") or "",
+			result.progress and format(", hecha al %d%%", result.progress * 100 + 0.5) or ""), 0.8, 0.8, 0.8)
+	end
+	if result.group then
+		local inGroup = QR.context and QR.context.inGroup
+		GameTooltip:AddLine(inGroup and "De grupo (élite)" or "De grupo (élite): mejor con compañía", 1, 0.5, 0.2)
+	end
+	if not result.inLog and not result.sameZone and result.complete ~= 1 then
+		GameTooltip:AddLine("En otra zona: vale un poco menos que las de tu zona", 0.7, 0.7, 0.7)
+	end
 	if result.complete == 1 then
 		GameTooltip:AddLine("Lista para entregar", 0.2, 1, 0.2)
 	elseif result.complete == -1 then
@@ -187,7 +202,8 @@ function QR.QuestTooltip(owner, result)
 	end
 	if parts.equipo > 0 then
 		local slot = SLOT_NAMES[result.gearSlot] or "equipo"
-		local gain = result.gearGain and format("+%d niveles", result.gearGain) or "ranura vacía"
+		local gain = (result.gearPercent and format("+%d%% por estadísticas", result.gearPercent))
+			or (result.gearGain and format("+%d niveles", result.gearGain)) or "ranura vacía"
 		GameTooltip:AddDoubleLine(ICONS.equipo .. " Mejora tu equipo", format("%s (%s)", gain, slot), 1, 1, 1, 1, 1, 1)
 	end
 	if result.money > 0 or result.sell > 0 then
@@ -628,6 +644,27 @@ local function SmallButton(parent, width, text)
 	return button
 end
 
+--- Fondo opaco adentro del borde de la ventana (el del cuadro de diálogo es traslúcido).
+--- /qr fondo lo apaga o lo vuelve a poner.
+function QR.SolidBackground(frame)
+	local fill = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+	fill:SetPoint("TOPLEFT", 11, -12)
+	fill:SetPoint("BOTTOMRIGHT", -12, 11)
+	fill:SetColorTexture(0.06, 0.06, 0.08, 1)
+	frame.solidFill = fill
+	local db = QR.DB()
+	fill:SetShown(not db or db.solidBackground ~= false)
+	QR.backgrounds = QR.backgrounds or {}
+	QR.backgrounds[#QR.backgrounds + 1] = fill
+end
+
+function QR.ApplyBackground()
+	local solid = QR.DB().solidBackground ~= false
+	for _, fill in ipairs(QR.backgrounds or {}) do
+		fill:SetShown(solid)
+	end
+end
+
 function QR.CreateWindow()
 	local frame = CreateFrame("Frame", "QuestieRelevanciaFrame", UIParent, "BackdropTemplate")
 	frame:SetSize(WIDTH, HEIGHT)
@@ -646,6 +683,7 @@ function QR.CreateWindow()
 		tile = true, tileSize = 32, edgeSize = 32,
 		insets = { left = 11, right = 12, top = 12, bottom = 11 },
 	})
+	QR.SolidBackground(frame)
 	frame:Hide()
 	tinsert(UISpecialFrames, "QuestieRelevanciaFrame") -- se cierra con Esc
 

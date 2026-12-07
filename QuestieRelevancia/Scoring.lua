@@ -3,8 +3,11 @@
 -- Cada componente (XP, oro, equipo, historia, clase, mazmorra y cadena) vale
 -- entre 0 y 1. Se combinan como probabilidades independientes: un componente
 -- fuerte alcanza para un buen puntaje, y varios juntos lo acercan a 100.
--- Después se ajusta por prioridad: dificultad, zona actual y si ya se puede
--- entregar.
+-- Después se ajusta por prioridad: dificultad, esfuerzo (cuánto hay que hacer),
+-- distancia (si es de otra zona), si es de grupo y si ya se puede entregar.
+--
+-- El equipo se mide por estadísticas según tu rama de talentos y rol (los mismos
+-- pesos que la pestaña Estadísticas); si un objeto no está en esa base, por nivel.
 
 local _, QR = ...
 
@@ -17,6 +20,13 @@ local CHAIN_DECAY = 0.7   -- cuánto pesa cada paso siguiente de la cadena
 local CHAIN_FULL = 1.2    -- valor de cadena que cuenta como "cadena excelente"
 local GEAR_FULL_GAIN = 8  -- niveles de objeto de mejora que cuentan como excelente
 local XP_FULL_SHARE = 0.10 -- una misión que da el 10% del nivel cuenta como excelente
+local GEAR_FULL_SHARE = 0.5 -- mejorar la ranura en media pieza "media" de tu nivel es excelente
+
+-- Esfuerzo: 1 es entregar algo. Cada objetivo suma según cuánto trabajo da.
+local EFFORT = { kill = 0.5, object = 0.35, drop = 0.6, item = 0.3, reputation = 1.5, credit = 0.5, spell = 0.3 }
+local EFFORT_WEIGHT = 0.15  -- cuánto baja el puntaje por cada punto de esfuerzo
+local GROUP_EFFORT = 1.8    -- una misión de grupo hecha solo cuesta casi el doble
+local OTHER_ZONE = 0.8      -- misión para tomar en otra zona
 
 S.COMPONENTS = { "xp", "historia", "cadena", "equipo", "oro", "clase", "mazmorra" }
 
@@ -170,8 +180,70 @@ function S.CanUse(classID, subClassID, equipLoc, ctx)
 	return false
 end
 
---- Mejora de equipo (0 a 1) que daría un objeto, y el hueco que mejora.
+-- Poder medio de cada ranura a tu nivel (para saber cuánto vale una mejora). Se guarda
+-- entre recálculos: cambia solo con el nivel, la rama, el rol o si usás arma a dos manos.
+local averageCache = {}
+
+local function SlotAverage(slot, ctx)
+	local st = ctx.stats
+	local key = table.concat({ ctx.level, st.ctx.profile.id, st.ctx.role, slot, st.mode }, ":")
+	local cached = averageCache[key]
+	if cached == nil then
+		local ok, power = pcall(QR.Stats.Average, slot, st.ctx, st.mode)
+		cached = ok and power or false
+		averageCache[key] = cached
+	end
+	return cached or nil
+end
+
+--- Mejora por estadísticas: valor (0 a 1), ranura y porcentaje que mejora esa ranura.
+--- nil si el objeto no está en la base de estadísticas.
+local function StatsGear(itemId, ctx)
+	local st = ctx.stats
+	local Stats = QR.Stats
+	local item = st and Stats.Item(itemId)
+	if not item then
+		return nil
+	end
+	local sctx = st.ctx
+	if not Stats.CanUse(item, sctx) then
+		return 0
+	end
+	local best, bestSlot, bestPercent
+	for _, slot in ipairs(Stats.INV_SLOTS[item.inv] or {}) do
+		local fits = not st.unknown[slot] and ctx.equipped[slot] ~= false and Stats.FitsSlot(item, slot, sctx)
+		local base = st.current[slot]
+		if slot == 16 and item.inv == 17 and st.mode == "1h" then
+			base = base + st.current[17] -- a dos manos: reemplaza las dos manos
+		elseif (slot == 16 and item.inv ~= 17 and st.mode == "2h") or (slot == 17 and st.mode == "2h") then
+			fits = false
+		end
+		if fits then
+			local gain = Stats.ItemPower(item, sctx.profile, slot) - base
+			if gain > 0.5 and (not best or gain > best) then
+				local reference = math.max(base, SlotAverage(slot, ctx) or 0, 1)
+				best, bestSlot, bestPercent = gain, slot, gain / reference
+			end
+		end
+	end
+	if not best then
+		return 0
+	end
+	local average = SlotAverage(bestSlot, ctx) or 0
+	local value = st.current[bestSlot] <= 0 and 1 or Clamp(best / math.max(average * GEAR_FULL_SHARE, 1))
+	if (item.requiredLevel or 0) > ctx.level + 3 then
+		value = value * 0.5
+	end
+	return value, bestSlot, nil, floor(bestPercent * 100 + 0.5)
+end
+
+--- Mejora de equipo (0 a 1) que daría un objeto, el hueco que mejora, los niveles de objeto
+--- que gana (si se midió por nivel) y el porcentaje que mejora (si se midió por estadísticas).
 function S.GearUpgrade(itemId, ctx)
+	local byStats, statsSlot, _, statsPercent = StatsGear(itemId, ctx)
+	if byStats then
+		return byStats, statsSlot, nil, statsPercent
+	end
 	local D = ctx.D
 	local equipLoc, classID, subClassID = D.ItemEquipInfo(itemId)
 	local slots = equipLoc and SLOTS[equipLoc]
@@ -249,13 +321,13 @@ local function Intrinsic(questId, ctx, inLog)
 		questLevel = ctx.level
 	end
 
-	local bestGear, bestSlot, bestGain, bestSell = 0, nil, nil, 0
+	local bestGear, bestSlot, bestGain, bestPercent, bestSell = 0, nil, nil, nil, 0
 	local rewards = QR.Index.rewards[questId]
 	if rewards then
 		for _, itemId in ipairs(rewards) do
-			local value, slot, gain = S.GearUpgrade(itemId, ctx)
+			local value, slot, gain, percent = S.GearUpgrade(itemId, ctx)
 			if value > bestGear then
-				bestGear, bestSlot, bestGain = value, slot, gain
+				bestGear, bestSlot, bestGain, bestPercent = value, slot, gain, percent
 			end
 			local sell = D.ItemSellPrice(itemId)
 			if sell and sell > bestSell then
@@ -284,10 +356,52 @@ local function Intrinsic(questId, ctx, inLog)
 		sell = bestSell,
 		gearSlot = bestSlot,
 		gearGain = bestGain,
+		gearPercent = bestPercent,
 		questLevel = questLevel,
 	}
 	cache[questId] = cached
 	return cached
+end
+
+--- Esfuerzo estimado (1 = solo entregar). Cuenta los objetivos según Questie: matar,
+--- usar objetos, juntar cosas (más si las sueltan criaturas), reputación. Las de grupo
+--- hechas solo cuestan casi el doble. En las del registro, baja con lo que ya hiciste.
+local function Effort(questId, ctx, inLog)
+	local D = ctx.D
+	local effort, count = 1, 0
+	local objectives = D.Quest(questId, "objectives")
+	local function Add(list, amount)
+		if type(list) == "table" then
+			for _ in pairs(list) do
+				effort, count = effort + amount, count + 1
+			end
+		end
+	end
+	if type(objectives) == "table" then
+		Add(objectives[1], EFFORT.kill)
+		Add(objectives[2], EFFORT.object)
+		if type(objectives[3]) == "table" then
+			for _, entry in pairs(objectives[3]) do
+				local itemId = type(entry) == "table" and entry[1] or entry
+				local drops = type(itemId) == "number" and D.ItemDropsFromCreatures(itemId)
+				effort, count = effort + (drops and EFFORT.drop or EFFORT.item), count + 1
+			end
+		end
+		if type(objectives[4]) == "table" and next(objectives[4]) then
+			effort, count = effort + EFFORT.reputation, count + 1
+		end
+		Add(objectives[5], EFFORT.credit)
+		Add(objectives[6], EFFORT.spell)
+	end
+	local group = D.IsGroupQuest(questId)
+	if group and not ctx.inGroup then
+		effort = effort * GROUP_EFFORT
+	end
+	local progress = inLog and D.QuestProgress(questId) or nil
+	if progress then
+		effort = 1 + (effort - 1) * (1 - progress)
+	end
+	return effort, count, group, progress
 end
 
 --- Valor que suman los pasos siguientes de la cadena, con descuento por distancia.
@@ -320,6 +434,32 @@ local function Downstream(questId, ctx, depth, visiting)
 	return best
 end
 
+--- Lo necesario para medir el equipo por estadísticas: rama y rol (los de la pestaña
+--- Estadísticas) y el poder de lo que llevás en cada ranura.
+local function StatsContext()
+	local Stats = QR.Stats
+	if not (Stats and QR.StatsData and QR.StatsSettings) then
+		return nil
+	end
+	local ok, sctx = pcall(Stats.Current, QR.StatsSettings())
+	if not ok or not sctx or not sctx.profile then
+		return nil
+	end
+	local okEquipped, equipped = pcall(Stats.Equipped)
+	if not okEquipped or type(equipped) ~= "table" then
+		return nil
+	end
+	local current, unknown = {}, {}
+	for _, slot in ipairs(Stats.SLOTS) do
+		local entry = equipped[slot.id]
+		unknown[slot.id] = entry ~= nil and entry.unknown == true
+		current[slot.id] = Stats.EntryPower(entry, sctx.profile, slot.id)
+	end
+	local mainHand = equipped[16] and equipped[16].item
+	return { ctx = sctx, current = current, unknown = unknown,
+		mode = (mainHand and mainHand.inv == 17) and "2h" or "1h" }
+end
+
 --- Contexto del jugador para puntuar: se arma una vez por actualización.
 function S.NewContext(D, weights)
 	local classFile = D.PlayerClass()
@@ -332,6 +472,8 @@ function S.NewContext(D, weights)
 		classSort = D.ClassSortKey(classFile),
 		allClasses = D.AllClassesMask(),
 		equipped = D.EquippedItemLevels(),
+		stats = StatsContext(),
+		inGroup = D.InGroup(),
 		zone = D.CurrentZone(),
 		intrinsicCache = {},
 		logCache = {},
@@ -363,9 +505,25 @@ function S.Evaluate(questId, ctx, inLog)
 	local sameZone = zone ~= nil and D.SameZone(zone, ctx.zone)
 	local special = parts.clase > 0 or parts.mazmorra > 0 or total > step
 	local multiplier = LevelFactor(own.questLevel, difficulty, ctx, special)
+
+	-- Distancia: lo de tu zona primero; una misión para tomar lejos vale un poco menos
+	-- (salvo las de clase, mazmorra o las que siguen una cadena).
 	if inLog and sameZone then
 		multiplier = multiplier * 1.1
+	elseif not inLog and not sameZone and not special then
+		multiplier = multiplier * OTHER_ZONE
 	end
+
+	-- Esfuerzo: más objetivos, menos prioridad. Las de mazmorra se miden por la mazmorra,
+	-- y las de clase casi no bajan.
+	local effort, objectiveCount, group, progress = Effort(questId, ctx, inLog)
+	local effortFactor = 1 / (1 + EFFORT_WEIGHT * (effort - 1))
+	if parts.mazmorra > 0 then
+		effortFactor = 1
+	elseif parts.clase > 0 then
+		effortFactor = max(effortFactor, 0.9)
+	end
+	multiplier = multiplier * effortFactor
 
 	local complete = inLog and D.IsComplete(questId) or 0
 	local value = Clamp(Compress(base * multiplier))
@@ -405,6 +563,12 @@ function S.Evaluate(questId, ctx, inLog)
 		sell = own.sell,
 		gearSlot = own.gearSlot,
 		gearGain = own.gearGain,
+		gearPercent = own.gearPercent,
+		effort = effort,
+		effortFactor = effortFactor,
+		objectiveCount = objectiveCount,
+		group = group,
+		progress = progress,
 	}
 end
 

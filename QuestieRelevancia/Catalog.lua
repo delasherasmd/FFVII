@@ -88,6 +88,7 @@ function QR.CreateCatalog()
 		tile = true, tileSize = 32, edgeSize = 32,
 		insets = { left = 11, right = 12, top = 12, bottom = 11 },
 	})
+	QR.SolidBackground(frame)
 	frame:Hide()
 	tinsert(UISpecialFrames, "QuestieRelevanciaCatalog")
 

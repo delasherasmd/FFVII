@@ -48,14 +48,20 @@ Al entrar al juego aparece en el chat **"Questie Relevancia: listo"** y un **bot
 
 ## Cómo se calcula el puntaje
 
-Siete criterios: **XP** a tu nivel, **oro**, **mejora de equipo** (por nivel de objeto y tipo de armadura o arma de tu clase), **historia** (largo de la cadena), **cadena** (cuánto valen los pasos que siguen: si una cadena termina en algo bueno, sus primeras misiones suben), **clase** y **mazmorra**.
+Siete criterios: **XP** a tu nivel, **oro**, **mejora de equipo**, **historia** (largo de la cadena), **cadena** (cuánto valen los pasos que siguen: si una cadena termina en algo bueno, sus primeras misiones suben), **clase** y **mazmorra**.
+
+La **mejora de equipo** se mide por **estadísticas**, con los mismos pesos que la pestaña Estadísticas: según tu rama de talentos y tu rol, cuánto mejora la ranura comparado con lo que llevás (en la barra de Questie se ve como `+12%`). Si un objeto no está en la base de estadísticas, se usa el nivel de objeto.
 
 Después se ajusta por prioridad:
 
-- Las misiones muy por encima de tu nivel tienden a cero.
-- Las grises casi no valen, salvo las de clase, mazmorra o las que desbloquean algo, que valen la mitad.
-- Las de tu zona suben y las listas para entregar van primero.
+- **Nivel:** las misiones muy por encima de tu nivel tienden a cero. Las grises casi no valen, salvo las de clase, mazmorra o las que desbloquean algo, que valen la mitad.
+- **Esfuerzo:** cuantos más objetivos (matar, juntar, usar objetos, reputación), menos prioridad; juntar cosas que sueltan criaturas cuenta más que juntar del suelo. En las que tenés en el registro, baja a medida que avanzás. Las de mazmorra no bajan y las de clase casi no.
+- **Grupo:** las de grupo (élite) cuentan casi el doble de esfuerzo si estás solo.
+- **Distancia:** las de tu zona suben; las que tenés que ir a tomar en otra zona valen un poco menos.
+- **Entregar:** las listas para entregar van primero.
 - Por encima de 70 el puntaje se comprime, para que las mejores no queden empatadas.
+
+El cuadro de ayuda de cada misión muestra el esfuerzo, si es de grupo, cuánto llevás y si es de otra zona.
 
 ## Estadísticas
 
@@ -90,6 +96,7 @@ El botón **Perfil** cambia qué se prioriza: **Equilibrado**, **Subir rápido**
 | `/qr seguimiento` | Puntaje e íconos en la barra de Questie: sí o no (también con clic derecho en el botón del minimapa) |
 | `/qr orden` | Ordenar la barra de Questie por relevancia: sí o no |
 | `/qr minimapa` | Muestra u oculta el botón del minimapa |
+| `/qr fondo` | Fondo de la ventana opaco (como viene) o traslúcido |
 | `/qr perfil historia` | Elige un perfil |
 | `/qr peso equipo 1.5` | Ajusta un criterio, de 0 (no importa) a 2 (lo más importante) |
 | `/qr pesos` / `/qr reiniciar` | Muestra los pesos / vuelve a los del perfil |
@@ -99,7 +106,6 @@ Si otro addon también usa `/qr`, al entrar te avisa: usá `/qrel` o el botón d
 ## Limitaciones
 
 - El oro de recompensa solo se conoce de las misiones que ya tomaste, y solo en Forever. Para las demás se usa lo que vale vender el objeto de recompensa.
-- La mejora de equipo se mide por nivel de objeto y tipo de armadura o arma, no por estadísticas.
 - El "equipo ideal" son los premios de misión: no cuenta botín de mazmorras, vendedores ni la subasta. Es un piso realista, no lo máximo posible.
 - Las misiones disponibles son las que Questie muestra en el mapa.
 - Las misiones nuevas de Forever que todavía no están en la base de datos de Questie no aparecen.

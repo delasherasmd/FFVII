@@ -607,6 +607,8 @@ local function EntryPower(entry, profile, slot)
 	return 0
 end
 
+S.EntryPower = EntryPower
+
 local function EntryStats(entry, profile)
 	if not entry then
 		return nil
@@ -682,6 +684,8 @@ local function FitsSlot(item, slot, ctx)
 	end
 	return true
 end
+
+S.FitsSlot = FitsSlot
 
 --------------------------------------------------------------------------------
 -- Índice de objetos por ranura (se arma una sola vez)

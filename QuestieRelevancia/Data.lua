@@ -129,6 +129,50 @@ function D.IsDungeonQuest(questId)
 	return (Try(QuestieDB.IsDungeonQuest, questId) or Try(QuestieDB.IsRaidQuest, questId)) == true
 end
 
+--- Misión de grupo (élite) según Questie. Como las etiquetas se le piden al juego,
+--- solo se pregunta por las del registro y las disponibles.
+function D.IsGroupQuest(questId)
+	if not D.tagQuests[questId] then
+		return false
+	end
+	return Try(modules.QuestieDB.IsGroupQuest, questId) == true
+end
+
+--- Cuánto llevás hecho de una misión del registro, de 0 a 1 (nil si el juego no lo dice).
+function D.QuestProgress(questId)
+	if not (C_QuestLog and C_QuestLog.GetQuestObjectives) then
+		return nil
+	end
+	local objectives = Try(C_QuestLog.GetQuestObjectives, questId)
+	if type(objectives) ~= "table" or #objectives == 0 then
+		return nil
+	end
+	local done, total = 0, 0
+	for _, objective in ipairs(objectives) do
+		local need = objective.numRequired or 0
+		total = total + 1
+		if need > 0 then
+			done = done + math.min(1, (objective.numFulfilled or 0) / need)
+		elseif objective.finished then
+			done = done + 1
+		end
+	end
+	return done / total
+end
+
+function D.InGroup()
+	if IsInGroup then
+		return IsInGroup() == true
+	end
+	return GetNumGroupMembers ~= nil and GetNumGroupMembers() > 0
+end
+
+--- ¿El objeto lo sueltan criaturas? (para una misión, hay que matar y esperar que caiga)
+function D.ItemDropsFromCreatures(itemId)
+	local drops = D.Item(itemId, "npcDrops")
+	return type(drops) == "table" and next(drops) ~= nil
+end
+
 -- Zonas que Questie lista con las mazmorras pero no lo son: campos de batalla y el tranvía.
 D.NOT_DUNGEONS = { [2597] = true, [3277] = true, [3358] = true, [2257] = true }
 
