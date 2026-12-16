@@ -10,6 +10,8 @@ Funciona en WoW Forever y WoW Classic Era.
 - **Casilla**: marca como hecha (queda en gris). Otro clic la desmarca.
 - **Texto**: hacé clic encima para corregirlo ahí mismo. Si lo dejás vacío, se borra.
 - **Cruz roja**: borra esa cosa.
+- **Rayitas (≡) a la izquierda**: agarralas y arrastrá para cambiar el orden. Si la lista es larga,
+  acercate al borde de arriba o de abajo y se desplaza sola.
 - **Borrar hechas**: limpia todo lo tildado de una vez.
 - `/lista comprar flechas` agrega algo sin abrir la ventana.
 - La ventana se mueve arrastrándola y recuerda dónde la dejaste.

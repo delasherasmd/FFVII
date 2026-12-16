@@ -66,8 +66,12 @@ end
 function Widget:HasFocus() return T.focus == self end
 function Widget:StartMoving() self.moving = true end
 function Widget:StopMovingOrSizing() self.moving = false end
-function Widget:GetVerticalScrollRange() return 0 end
+function Widget:GetVerticalScrollRange() return self.range or 0 end
+function Widget:GetVerticalScroll() return self.scrollValue or 0 end
 function Widget:SetVerticalScroll(v) self.scrollValue = v end
+function Widget:GetTop() return self.top end
+function Widget:GetBottom() return self.bottom end
+function Widget:GetEffectiveScale() return 1 end
 
 function NewWidget(kind, name, parent)
 	return setmetatable({ kind = kind, name = name, parent = parent, shown = true, scripts = {}, events = {}, points = {} }, Widget)
@@ -85,6 +89,13 @@ function Fire(event, ...)
 	end
 end
 function GetCurrentKeyBoardFocus() return T.focus end
+T.cursorY, T.mouseDown = 0, false
+function GetCursorPosition() return 300, T.cursorY end
+function IsMouseButtonDown() return T.mouseDown end
+-- Un cuadro de la animación para un marco visible.
+function Tick(frame, dt)
+	if frame:IsVisible() and frame.scripts.OnUpdate then frame.scripts.OnUpdate(frame, dt or 0.016) end
+end
 
 UIParent = NewWidget("Frame", "UIParent")
 UISpecialFrames = {}

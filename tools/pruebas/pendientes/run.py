@@ -85,12 +85,61 @@ SlashCmdList.PENDIENTES("Dos")
 rows = VisibleRows()
 Type(rows[2], "")
 rows[3].parent.delete:Click()
-check(#PendientesDB.items == 2 and PendientesDB.items[1].text == "Hablar con el maestro", "delete during edit removed the wrong item")
+check(#PendientesDB.items == 1 and PendientesDB.items[1].text == "Hablar con el maestro", "delete during edit: wrong items left")
 
 -- Muchos renglones.
 for i = 1, 40 do SlashCmdList.PENDIENTES("Cosa " .. i) end
-check(#VisibleRows() == 42, "rows for a long list: " .. #VisibleRows())
-check(F.content:GetHeight() == 42 * 24, "content height")
+check(#VisibleRows() == 41, "rows for a long list: " .. #VisibleRows())
+check(F.content:GetHeight() == 41 * 24, "content height")
+
+-- Arrastrar la agarradera: la lista se reacomoda mientras se mueve el mouse.
+local function order(n)
+	local out = {}
+	for i = 1, n do out[i] = PendientesDB.items[i].text end
+	return table.concat(out, "|")
+end
+F.content.top, F.scroll.top, F.scroll.bottom, F.scroll.range = 500, 500, 100, 41 * 24 - 400
+rows = VisibleRows()
+T.mouseDown = true
+rows[1].parent.grip.scripts.OnMouseDown(rows[1].parent.grip, "LeftButton")
+check(rows[1].parent.moving:IsShown(), "dragged row not highlighted")
+T.cursorY = 500 - 2.5 * 24
+Tick(F.dragger)
+check(order(4) == "Cosa 1|Cosa 2|Hablar con el maestro|Cosa 3", "drag down: " .. order(4))
+check(rows[3].parent.moving:IsShown() and not rows[1].parent.moving:IsShown(), "highlight did not follow")
+T.cursorY = 500 - 1.5 * 24
+Tick(F.dragger)
+check(order(3) == "Cosa 1|Hablar con el maestro|Cosa 2", "drag back up: " .. order(3))
+T.mouseDown = false
+rows[1].parent.grip.scripts.OnMouseUp(rows[1].parent.grip, "LeftButton")
+check(not rows[2].parent.moving:IsShown() and not F.dragger:IsShown(), "drag did not end")
+T.cursorY = 500 - 10 * 24
+Tick(F.dragger)
+check(order(3) == "Cosa 1|Hablar con el maestro|Cosa 2", "moved after release")
+-- Cerca del borde de abajo se desplaza sola; muy abajo va al final.
+T.mouseDown = true
+rows[2].parent.grip.scripts.OnMouseDown(rows[2].parent.grip, "LeftButton")
+T.cursorY = 90
+Tick(F.dragger, 0.5)
+check(F.scroll.scrollValue == 120, "no autoscroll: " .. tostring(F.scroll.scrollValue))
+T.cursorY = -5000
+Tick(F.dragger)
+check(PendientesDB.items[41].text == "Hablar con el maestro", "drag to the end")
+-- Soltar el botón fuera de la agarradera también termina.
+T.mouseDown = false
+Tick(F.dragger)
+check(not F.dragger:IsShown(), "drag did not end when the button was released elsewhere")
+-- Arrastrar mientras se escribe guarda lo escrito.
+rows = VisibleRows()
+Type(rows[1], "Cosa uno")
+T.mouseDown = true
+rows[2].parent.grip.scripts.OnMouseDown(rows[2].parent.grip, "LeftButton")
+check(PendientesDB.items[1].text == "Cosa uno" and not rows[1]:HasFocus(), "edit lost when dragging")
+T.mouseDown = false
+Tick(F.dragger)
+-- Volver al orden para lo que sigue.
+table.sort(PendientesDB.items, function(a, b) return a.text == "Hablar con el maestro" and b.text ~= a.text end)
+Pendientes_Toggle(); Pendientes_Toggle()
 
 -- Cerrar y volver a abrir; mover guarda la posición.
 F.scripts.OnDragStart(F)
@@ -116,9 +165,9 @@ local fails = {}
 local function check(cond, msg) if not cond then fails[#fails + 1] = msg end end
 PendientesDB = saved
 LoadAddon(ADDON)
-check(ChatHas("tenés 42 pendientes"), "login reminder")
+check(ChatHas("tenés 41 pendientes"), "login reminder")
 Pendientes_Toggle()
-check(#VisibleRows() == 42 and VisibleRows()[1]:GetText() == "Hablar con el maestro", "items not restored")
+check(#VisibleRows() == 41 and VisibleRows()[1]:GetText() == "Hablar con el maestro", "items not restored")
 check(PendientesFrame.points[1][4] == 100, "position not restored")
 return fails
 """

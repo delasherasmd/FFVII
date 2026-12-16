@@ -1,7 +1,7 @@
 ## Interface: 11508, 11509, 16001
 ## Title: Pendientes
 ## Notes: Una lista de cosas para hacer: escribís, tildás y borrás. /lista
-## Version: 1.0.0
+## Version: 1.1.0
 ## SavedVariablesPerCharacter: PendientesDB
 
 Pendientes.lua

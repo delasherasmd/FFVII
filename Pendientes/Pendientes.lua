@@ -13,6 +13,7 @@ local db
 local frame
 local rows = {}
 local Refresh
+local dragging -- número de la cosa que se está arrastrando
 
 local function Print(message)
 	DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. message)
@@ -48,10 +49,18 @@ local function StopTyping()
 	if focus and (focus.isPendientes) then focus:ClearFocus() end
 end
 
+-- Lo que quedó vacío al soltar el foco sin borrar se va también.
+local function PurgeEmpty()
+	for i = #db.items, 1, -1 do
+		if Trim(db.items[i].text) == "" then table.remove(db.items, i) end
+	end
+end
+
 local function RemoveItem(index)
 	if not db.items[index] then return end
 	ReleaseRows()
 	table.remove(db.items, index)
+	PurgeEmpty()
 	Refresh()
 end
 
@@ -64,8 +73,61 @@ local function ClearDone()
 			removed = removed + 1
 		end
 	end
+	PurgeEmpty()
 	Refresh()
 	return removed
+end
+
+-- Arrastrar para cambiar el orden: la lista se reacomoda mientras movés el mouse.
+local AUTOSCROLL_SPEED = 240 -- píxeles por segundo cerca de los bordes
+
+local function MoveItem(from, to)
+	local item = table.remove(db.items, from)
+	table.insert(db.items, to, item)
+end
+
+local function StopDrag()
+	if not dragging then return end
+	dragging = nil
+	frame.dragger:Hide()
+	Refresh()
+end
+
+local function StartDrag(row)
+	StopTyping() -- puede borrar un renglón vacío y correr los demás
+	if not row.index then return end
+	dragging = row.index
+	frame.dragger:Show()
+	Refresh()
+end
+
+local function DragUpdate(self, elapsed)
+	if not dragging or not IsMouseButtonDown("LeftButton") then
+		StopDrag()
+		return
+	end
+	local scroll, content = frame.scroll, frame.content
+	local _, y = GetCursorPosition()
+	y = y / content:GetEffectiveScale()
+	-- Cerca del borde de arriba o de abajo, la lista se desplaza sola.
+	local top, bottom = scroll:GetTop(), scroll:GetBottom()
+	if top and bottom then
+		local current, range = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange()
+		if y > top - 12 and current > 0 then
+			scroll:SetVerticalScroll(math.max(0, current - AUTOSCROLL_SPEED * elapsed))
+		elseif y < bottom + 12 and current < range then
+			scroll:SetVerticalScroll(math.min(range, current + AUTOSCROLL_SPEED * elapsed))
+		end
+	end
+	local contentTop = content:GetTop()
+	if not contentTop then return end
+	local target = math.floor((contentTop - y) / ROW_HEIGHT) + 1
+	target = math.max(1, math.min(#db.items, target))
+	if target ~= dragging then
+		MoveItem(dragging, target)
+		dragging = target
+		Refresh()
+	end
 end
 
 local function Pending()
@@ -82,9 +144,47 @@ local function CreateRow()
 	local row = CreateFrame("Frame", nil, frame.content)
 	row:SetHeight(ROW_HEIGHT)
 
+	-- Resaltado mientras se arrastra.
+	local moving = row:CreateTexture(nil, "BACKGROUND")
+	moving:SetAllPoints()
+	moving:SetColorTexture(1, 0.82, 0, 0.18)
+	moving:Hide()
+	row.moving = moving
+
+	-- Agarradera: tres rayitas para arrastrar.
+	local grip = CreateFrame("Button", nil, row)
+	grip:SetSize(16, ROW_HEIGHT)
+	grip:SetPoint("LEFT", 0, 0)
+	grip.bars = {}
+	for i = 1, 3 do
+		local bar = grip:CreateTexture(nil, "ARTWORK")
+		bar:SetSize(10, 2)
+		bar:SetPoint("CENTER", 0, (2 - i) * 4)
+		bar:SetColorTexture(0.6, 0.6, 0.6, 1)
+		grip.bars[i] = bar
+	end
+	local function TintGrip(r, g, b)
+		for _, bar in ipairs(grip.bars) do bar:SetColorTexture(r, g, b, 1) end
+	end
+	grip:SetScript("OnMouseDown", function(_, button)
+		if button == "LeftButton" then StartDrag(row) end
+	end)
+	grip:SetScript("OnMouseUp", StopDrag)
+	grip:SetScript("OnEnter", function(self)
+		TintGrip(1, 0.82, 0)
+		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip:AddLine("Arrastrá para cambiar el orden")
+		GameTooltip:Show()
+	end)
+	grip:SetScript("OnLeave", function()
+		TintGrip(0.6, 0.6, 0.6)
+		GameTooltip:Hide()
+	end)
+	row.grip = grip
+
 	local check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
 	check:SetSize(24, 24)
-	check:SetPoint("LEFT", 0, 0)
+	check:SetPoint("LEFT", grip, "RIGHT", 0, 0)
 	check:SetScript("OnClick", function(self)
 		local item = db.items[row.index]
 		if not item then return end
@@ -164,6 +264,7 @@ Refresh = function(scrollToEnd)
 			row.text:SetCursorPosition(0)
 		end
 		row.check:SetChecked(item.done)
+		row.moving:SetShown(dragging == i)
 		if item.done then
 			done = done + 1
 			row.text:SetTextColor(0.5, 0.5, 0.5)
@@ -291,7 +392,15 @@ local function CreateWindow()
 	clear:SetScript("OnClick", ClearDone)
 	frame.clear = clear
 
-	frame:SetScript("OnHide", StopTyping)
+	local dragger = CreateFrame("Frame", nil, frame)
+	dragger:Hide()
+	dragger:SetScript("OnUpdate", DragUpdate)
+	frame.dragger = dragger
+
+	frame:SetScript("OnHide", function()
+		StopTyping()
+		StopDrag()
+	end)
 	Refresh()
 end
 
