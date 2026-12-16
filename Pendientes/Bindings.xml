@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="PENDIENTES_TOGGLE" header="PENDIENTES" category="ADDONS">
+		Pendientes_Toggle()
+	</Binding>
+</Bindings>
