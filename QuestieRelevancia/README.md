@@ -31,6 +31,14 @@ Al entrar al juego aparece en el chat **"Questie Relevancia: listo"** y un **bot
 | **Equipo** | Ranura por ranura, lo que llevás contra el mejor premio de misión que tu clase puede usar a tu nivel, con un veredicto (de "Equipo al día" a "Muy desactualizado") y las tres mejoras más grandes. |
 | **Estadísticas** | Tu equipo evaluado por las estadísticas que importan para tu rama de talentos y rol. Ver abajo. |
 
+**Filtros.** En *Mis misiones*, *Recomendadas* y *El resto*, la fila de botones de arriba filtra por motivo: Todas, Zona, Historia, XP, Oro, Equipo, Mazmorra, Clase y Relleno.
+
+**Zona** muestra todas las misiones agrupadas por zona, como en Questie: tu zona primero y después las que tienen las mejores misiones. Adentro de cada zona, el orden por puntaje de siempre.
+
+- **Clic en el nombre de la zona** (el **−** o el **+**): la cierra o la abre.
+- **Clic derecho en una zona:** cierra todas; otra vez, las abre todas.
+- Las zonas cerradas quedan cerradas al volver a entrar.
+
 **Clic derecho en una misión: catálogo de la cadena.** Muestra todos los pasos de la cadena (hechos, en curso y pendientes), qué da cada paso (XP, objetos y reputación) y el total de lo que te falta conseguir.
 
 ### Íconos

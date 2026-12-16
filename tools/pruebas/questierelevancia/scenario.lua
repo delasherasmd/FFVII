@@ -180,6 +180,66 @@ for _, tab in ipairs({ "log", "recomendadas", "resto", "nivel", "mazmorra", "equ
 	end
 end
 check(tips > 0, "no quest tooltips checked")
+
+-- Filtro Zona: todas las misiones, un encabezado por zona y ninguna zona repetida.
+for _, tab in ipairs({ "recomendadas", "resto", "log" }) do
+	QR.DB().tab, QR.DB().filter = tab, "zona"
+	UI:Update()
+	local grouped = QR.Views.GroupByZone(R[tab], QR.context)
+	local seenZones, quests, mineAt = {}, 0, nil
+	for i, item in ipairs(grouped) do
+		if item.header then
+			check(not seenZones[item.zoneName], "zone repeated in " .. tab .. ": " .. item.zoneName)
+			seenZones[item.zoneName] = true
+			if item.text:find("tu zona") then mineAt = i end
+		else
+			quests = quests + 1
+		end
+	end
+	check(quests == #R[tab], "zone grouping lost quests in " .. tab)
+	if #R[tab] > 0 then
+		check(grouped[1].header and UI.rows[1].zoneHeader == grouped[1].zoneName
+			and strip(UI.rows[1].name.text) == "[i] " .. strip(grouped[1].text), "first row is not a zone header in " .. tab)
+	end
+	local anyMine = false
+	for _, r in ipairs(R[tab]) do if r.sameZone then anyMine = true end end
+	check(not anyMine or mineAt == 1, "your zone is not first in " .. tab)
+	if tab == "recomendadas" then
+		say(string.format("Por zona (%s): %d zonas, primera: %s", tab, #grouped - quests, strip(grouped[1] and grouped[1].text or "-")))
+	end
+end
+local zoneButton = false
+for _, button in ipairs(UI.filters) do
+	if button:IsShown() and tostring(button:GetText()):find("Zona") then zoneButton = true end
+end
+check(zoneButton, "no Zona filter button")
+
+-- Abrir y cerrar zonas con clic en su título (como Questie).
+QR.DB().tab, QR.DB().filter = "resto", "zona"
+UI:Update()
+local function Visible()
+	local headers, quests = 0, 0
+	for _, row in ipairs(UI.rows) do
+		if row:IsShown() then
+			if row.zoneHeader then headers = headers + 1 elseif row.result then quests = quests + 1 end
+		end
+	end
+	return headers, quests
+end
+local first = UI.rows[1].zoneHeader
+check(first and tostring(UI.rows[1].name.text):find("UI%-MinusButton"), "open zone header without minus")
+UI.rows[1]:Click("LeftButton")
+check(QR.DB().collapsedZones[first], "zone not closed")
+check(UI.rows[1].zoneHeader == first and tostring(UI.rows[1].name.text):find("UI%-PlusButton")
+	and UI.rows[2].zoneHeader ~= nil, "closed zone still shows its quests")
+UI.rows[1]:Click("LeftButton")
+check(not QR.DB().collapsedZones[first] and UI.rows[2].result ~= nil, "zone not reopened")
+UI.rows[1]:Click("RightButton")
+local headers, quests = Visible()
+check(quests == 0 and headers == math.min(#UI.zoneNames, #UI.rows), "right click did not close all")
+UI.rows[1]:Click("RightButton")
+check(next(QR.DB().collapsedZones) == nil, "right click did not open all")
+QR.DB().filter = "todas"
 QR.DB().tab = "recomendadas"
 UI:Update()
 local lines = {}

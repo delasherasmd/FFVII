@@ -64,6 +64,9 @@ local SLOT_NAMES = {
 	[14] = "Abalorio", [15] = "Espalda", [16] = "Mano principal", [17] = "Mano secundaria", [18] = "A distancia",
 }
 
+local ZONE_OPEN = "Interface\\Buttons\\UI-PlusButton-Up"   -- zona cerrada: se puede abrir
+local ZONE_CLOSE = "Interface\\Buttons\\UI-MinusButton-Up" -- zona abierta: se puede cerrar
+
 local TABS = {
 	{ key = "log", name = "Mis misiones" },
 	{ key = "recomendadas", name = "Recomendadas" },
@@ -76,6 +79,7 @@ local TABS = {
 
 local CATEGORY_FILTERS = {
 	{ key = "todas", label = "Todas" },
+	{ key = "zona", label = "Zona" }, -- todas, agrupadas por zona
 	{ key = "historia", label = "Historia" },
 	{ key = "xp", label = "XP" },
 	{ key = "oro", label = "Oro" },
@@ -343,7 +347,13 @@ local function CreateRow(parent, index)
 	row.chain:SetJustifyH("RIGHT")
 
 	row:SetScript("OnEnter", function(self)
-		if self.stat then
+		if self.zoneHeader then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:AddLine(self.zoneHeader)
+			GameTooltip:AddLine("Clic: abrir o cerrar esta zona.", 1, 1, 1)
+			GameTooltip:AddLine("Clic derecho: cerrar o abrir todas.", 1, 1, 1)
+			GameTooltip:Show()
+		elseif self.stat then
 			QR.StatsTooltip(self, self.stat)
 		elseif self.result then
 			QR.QuestTooltip(self, self.result)
@@ -355,7 +365,9 @@ local function CreateRow(parent, index)
 	end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	row:SetScript("OnClick", function(self, mouseButton)
-		if self.stat then
+		if self.zoneHeader then
+			parent:ToggleZone(self.zoneHeader, mouseButton == "RightButton")
+		elseif self.stat then
 			QR.StatsClick(self.stat, mouseButton)
 		elseif self.result then
 			if mouseButton == "RightButton" then
@@ -379,7 +391,7 @@ local function CreateRow(parent, index)
 end
 
 local function ClearRow(row)
-	row.result, row.gearRow, row.dungeon, row.stat = nil, nil, nil, nil
+	row.result, row.gearRow, row.dungeon, row.stat, row.zoneHeader = nil, nil, nil, nil, nil
 	row.score:SetText("")
 	row.icons:SetText("")
 	row.name:SetText("")
@@ -406,6 +418,7 @@ local function SetQuestRow(row, result, showStatus)
 end
 
 local function SetHeaderRow(row, entry)
+	row.zoneHeader = entry.zoneName
 	row.name:SetText(entry.text)
 	row.name:SetTextColor(1, 0.82, 0)
 	row.score:SetText("")
@@ -720,7 +733,7 @@ function QR.CreateWindow()
 
 	-- Fila de filtros: cambia según la pestaña.
 	frame.filters = {}
-	for i = 1, 8 do
+	for i = 1, #CATEGORY_FILTERS do
 		local button = SmallButton(frame, 84, "")
 		button:SetPoint("TOPLEFT", 20 + (i - 1) * 86, -70)
 		button:SetScript("OnClick", function(self)
@@ -873,11 +886,13 @@ function QR.CreateWindow()
 	end
 
 	local function SetupFilters(defs, current, onSelect)
+		-- Hasta 8 botones van de 84; si son más, se achican para entrar en la fila.
+		local step = #defs > 8 and math.floor((WIDTH - 44) / #defs) or 86
 		for i, button in ipairs(frame.filters) do
 			local def = defs[i]
-			button:SetWidth(84)
+			button:SetWidth(step - 2)
 			button:ClearAllPoints()
-			button:SetPoint("TOPLEFT", 20 + (i - 1) * 86, -70)
+			button:SetPoint("TOPLEFT", 20 + (i - 1) * step, -70)
 			if def then
 				button:SetText(def.text or def.label)
 				button.onClick = function() onSelect(def.key) end
@@ -997,6 +1012,8 @@ function QR.CreateWindow()
 			local text = filter.label
 			if filter.key == "clase" then
 				text = ClassIcon(select(2, UnitClass("player")), 16) .. " " .. filter.label
+			elseif filter.key == "zona" then
+				text = Icon("Interface\\Icons\\INV_Misc_Map_01", 16) .. " " .. filter.label
 			elseif filter.key == "xp" then
 				text = ICONS.xp
 			elseif ICON_PATHS[filter.key] then
@@ -1013,6 +1030,23 @@ function QR.CreateWindow()
 			defs[#defs + 1] = { key = range.key, text = range.label or range.key }
 		end
 		return defs
+	end
+
+	-- Filtro Zona: clic abre o cierra una zona; clic derecho cierra todas (o las abre si ya estaban cerradas).
+	function frame:ToggleZone(zone, all)
+		local closed = db.collapsedZones
+		if all then
+			local anyOpen = false
+			for _, name in ipairs(self.zoneNames or {}) do
+				if not closed[name] then anyOpen = true end
+			end
+			for _, name in ipairs(self.zoneNames or {}) do
+				closed[name] = anyOpen or nil
+			end
+		else
+			closed[zone] = not closed[zone] or nil
+		end
+		self:Update()
 	end
 
 	function frame:Update()
@@ -1050,12 +1084,33 @@ function QR.CreateWindow()
 		elseif tab == "log" or tab == "recomendadas" or tab == "resto" then
 			SetupFilters(CategoryDefs(), db.filter, function(key) db.filter = key end)
 			self.subtext:SetText(DESCRIPTIONS[tab])
+			local all = db.filter == "todas" or db.filter == "zona"
+			local filtered = {}
 			for _, result in ipairs(results[tab] or {}) do
-				if db.filter == "todas" or result.tags[db.filter] then
+				if all or result.tags[db.filter] then
+					filtered[#filtered + 1] = result
+				end
+			end
+			if db.filter == "zona" then
+				-- Un encabezado por zona que se abre y se cierra; adentro, el orden de siempre.
+				local closed, zone = db.collapsedZones, nil
+				self.zoneNames = {}
+				for _, item in ipairs((QR.Views.GroupByZone(filtered, QR.context))) do
+					if item.header then
+						zone = item.zoneName
+						self.zoneNames[#self.zoneNames + 1] = zone
+						item.text = Icon(closed[zone] and ZONE_OPEN or ZONE_CLOSE, 14) .. " " .. item.text
+						entries[#entries + 1] = { kind = "header", entry = item }
+					elseif not closed[zone] then
+						entries[#entries + 1] = { kind = "quest", result = item }
+					end
+				end
+			else
+				for _, result in ipairs(filtered) do
 					entries[#entries + 1] = { kind = "quest", result = result }
 				end
 			end
-			if db.filter ~= "todas" and #entries == 0 then empty = "No hay misiones con este filtro." end
+			if not all and #filtered == 0 then empty = "No hay misiones con este filtro." end
 		elseif tab == "nivel" then
 			SetupFilters(LevelDefs(), db.levelRange, function(key) db.levelRange = key end)
 			for _, button in ipairs(self.toggles) do

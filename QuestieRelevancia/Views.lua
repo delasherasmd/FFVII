@@ -72,6 +72,46 @@ function V.LevelList(ctx, range, flags, logSet, availableSet, evaluate)
 end
 
 --------------------------------------------------------------------------------
+-- Agrupar por zona
+--------------------------------------------------------------------------------
+
+--- Separa misiones por zona, con un encabezado por zona. Tu zona va primero y después las
+--- zonas con las misiones más convenientes. Adentro de cada zona se respeta el orden que traían.
+function V.GroupByZone(results, ctx)
+	local D = QR.Data
+	local groups, order = {}, {}
+	for _, result in ipairs(results) do
+		local name = D.ZoneName(result.zone)
+		if name == "" then name = "Sin zona" end
+		local group = groups[name]
+		if not group then
+			group = { name = name, list = {}, best = -1, mine = false }
+			groups[name] = group
+			order[#order + 1] = group
+		end
+		group.list[#group.list + 1] = result
+		group.best = max(group.best, result.score or 0)
+		if result.zone and ctx and ctx.zone and D.SameZone(result.zone, ctx.zone) then
+			group.mine = true
+		end
+	end
+	table.sort(order, function(a, b)
+		if a.mine ~= b.mine then return a.mine end
+		if a.best ~= b.best then return a.best > b.best end
+		return a.name < b.name
+	end)
+	local list = {}
+	for _, group in ipairs(order) do
+		list[#list + 1] = { header = true, zoneName = group.name, count = #group.list,
+			text = format("%s%s  |cffaaaaaa(%d)|r", group.name, group.mine and "  |cff20ff20(tu zona)|r" or "", #group.list) }
+		for _, result in ipairs(group.list) do
+			list[#list + 1] = result
+		end
+	end
+	return list, #order
+end
+
+--------------------------------------------------------------------------------
 -- Mazmorra
 --------------------------------------------------------------------------------
 

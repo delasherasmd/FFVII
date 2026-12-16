@@ -36,6 +36,7 @@ local DEFAULTS = {
 	dungeonMode = "mio",
 	gearFilter = "todas",
 	solidBackground = true, -- ventana con fondo opaco
+	collapsedZones = {},    -- filtro Zona: zonas cerradas
 }
 
 local db
