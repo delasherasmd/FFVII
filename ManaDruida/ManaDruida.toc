@@ -1,0 +1,7 @@
+## Interface: 11508, 11509, 16001
+## Title: Mana Druida
+## Notes: Tu barra de maná a la vista cuando sos oso o gato, con cuántos cambios de forma te alcanzan. /mana
+## Version: 1.0.0
+## SavedVariables: ManaDruidaDB
+
+ManaDruida.lua
