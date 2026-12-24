@@ -16,7 +16,7 @@ El costo lo pide al juego para la forma en la que estás, así que tiene en cuen
 - **Se ve siempre con el druida**, en cualquier forma. Con `/mana formas` aparece solo en oso y gato.
 - **Muerto:** no se ve.
 - **Otras clases:** el addon no hace nada.
-- **Al entrar** avisa en el chat: "Mana Druida: 1.1.0 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
+- **Al entrar** avisa en el chat: "Mana Druida: 1.1.1 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
 
 ## Comandos
 
@@ -36,3 +36,5 @@ Copiá la carpeta `ManaDruida` a `World of Warcraft\<versión>\Interface\AddOns\
 
 - En Forever, el cliente moderno puede esconder algunos números durante el combate. Si pasa, la barra se sigue moviendo y el número y los cambios vuelven en cuanto el juego los deja leer.
 - Si venías de la 1.0, la barra vuelve una vez al medio de la pantalla.
+
+Adentro de la carpeta `ManaDruida` hay tres archivos de arranque, como en Questie: `ManaDruida_Forever.toc` para Forever, `ManaDruida_Vanilla.toc` para Classic Era y `ManaDruida.toc` de respaldo. Si en la lista de AddOns no la ves, escribí su nombre en el buscador de arriba.

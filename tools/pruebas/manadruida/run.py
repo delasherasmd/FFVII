@@ -28,7 +28,7 @@ local B = ManaDruidaBar
 check(B ~= nil, "no bar for a druid")
 local ev = T.frames[1]
 check(ev.events.UPDATE_SHAPESHIFT_FORM and ev.events.UNIT_DISPLAYPOWER and ev.events.SPELLS_CHANGED, "shapeshift events not registered")
-check(ChatHas("1.1.0 lista"), "no loaded message")
+check(ChatHas("1.1.1 lista"), "no loaded message")
 -- Al principio: en el medio de la pantalla, visible y suelta para arrastrar.
 local p = B.points[1]
 check(p[1] == "CENTER" and p[2] == UIParent and p[3] == "CENTER" and p[4] == 0 and p[5] == -100, "default position not centered")
@@ -134,7 +134,7 @@ local B = ManaDruidaBar
 local p = B.points[1]
 check(p[1] == "TOPLEFT" and p[2] == UIParent and p[4] == 40 and p[5] == -200, "position not restored")
 check(B.scale == 1.5, "scale not restored")
-check(ChatHas("1.1.0 lista"), "no loaded message after reload")
+check(ChatHas("1.1.1 lista"), "no loaded message after reload")
 SlashCmdList.MANADRUIDA("fijar")
 SlashCmdList.MANADRUIDA("reiniciar")
 p = B.points[1]

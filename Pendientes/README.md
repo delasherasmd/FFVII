@@ -22,3 +22,5 @@ Options > Keybindings > AddOns > Pendientes.
 Al entrar te avisa en el chat cuántas cosas te quedan pendientes.
 
 Cada personaje tiene su propia lista.
+
+Adentro de la carpeta `Pendientes` hay tres archivos de arranque, como en Questie: `Pendientes_Forever.toc` para Forever, `Pendientes_Vanilla.toc` para Classic Era y `Pendientes.toc` de respaldo. Si en la lista de AddOns no la ves, escribí su nombre en el buscador de arriba.
