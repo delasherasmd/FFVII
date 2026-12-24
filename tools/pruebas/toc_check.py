@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 ESPERADO = {"_Forever": {"16001"}, "_Vanilla": {"11508", "11509"}, "": {"16001", "11508", "11509"}}
+SOLO_FOREVER = {"_Forever": {"16001"}, "": {"16001"}}  # addons que son solo para Forever
 
 
 def campos(path):
@@ -24,7 +25,8 @@ def revisar(carpeta):
     carpeta = Path(carpeta)
     nombre = carpeta.name
     vistos = {}
-    for sufijo, interfaces in ESPERADO.items():
+    esperado = SOLO_FOREVER if not (carpeta / f"{nombre}_Vanilla.toc").exists() and "11508" not in (carpeta / f"{nombre}.toc").read_text(encoding="utf-8") else ESPERADO
+    for sufijo, interfaces in esperado.items():
         toc = carpeta / f"{nombre}{sufijo}.toc"
         assert toc.exists(), f"falta {toc}"
         meta, archivos = campos(toc)
@@ -36,7 +38,7 @@ def revisar(carpeta):
     base = vistos[""]
     for sufijo, datos in vistos.items():
         assert datos == base, f"{nombre}{sufijo}.toc no coincide con {nombre}.toc"
-    sobrantes = sorted(p.name for p in carpeta.glob("*.toc") if p.stem[len(nombre):] not in ESPERADO)
+    sobrantes = sorted(p.name for p in carpeta.glob("*.toc") if p.stem[len(nombre):] not in esperado)
     assert not sobrantes, f"{nombre}: .toc de más {sobrantes}"
     print(f"== {nombre}: OK ({base[0].get('Version')})")
 

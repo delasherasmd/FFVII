@@ -1,0 +1,7 @@
+## Interface: 11508, 11509
+## Title: Modo Foto
+## Notes: Capturas de pantalla limpias: oculta toda la interfaz, los nombres y las placas. Botón de foto en un clic, temporizador y control de cámara en pantalla.
+## Version: 1.2.2
+## SavedVariables: ModoFotoDB
+
+ModoFoto.lua

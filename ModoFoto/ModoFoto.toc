@@ -1,7 +1,9 @@
-## Interface: 11508, 11509, 16001
+# Forever lee ModoFoto_Forever.toc y Classic Era lee ModoFoto_Vanilla.toc.
+# Este queda por si otro cliente no reconoce esos nombres.
+## Interface: 16001, 11508, 11509
 ## Title: Modo Foto
 ## Notes: Capturas de pantalla limpias: oculta toda la interfaz, los nombres y las placas. Botón de foto en un clic, temporizador y control de cámara en pantalla.
-## Version: 1.2.1
+## Version: 1.2.2
 ## SavedVariables: ModoFotoDB
 
 ModoFoto.lua

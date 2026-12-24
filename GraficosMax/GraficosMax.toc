@@ -1,7 +1,8 @@
+# Forever lee GraficosMax_Forever.toc. Este queda de respaldo.
 ## Interface: 16001
 ## Title: Gráficos al Máximo
 ## Notes: Pone WoW Forever al máximo que acepta tu placa de video, mide los FPS y baja solo lo justo para llegar al objetivo. /graficos
-## Version: 1.0.0
+## Version: 1.0.1
 ## SavedVariables: GraficosMaxDB
 
 GraficosMax.lua
