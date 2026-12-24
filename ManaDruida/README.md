@@ -11,13 +11,15 @@ Addon para **WoW Forever** y **WoW Classic Era**. Cuando tu druida está en **fo
 
 El costo lo pide al juego, así que tiene en cuenta los talentos que lo bajan. Si el juego no lo da, lo lee del cartel del hechizo. En combate, si el juego lo esconde, usa el último que leyó. Con `/mana costo` ves cuánto cuesta cada forma; si el número no aparece, ese comando dice por qué.
 
+En Forever el juego no deja que los addons lean tu maná actual, ni siquiera fuera de combate. Por eso, ahí el addon no hace la cuenta él mismo: le pasa al juego una "escalera" (cuánto maná hace falta para 1, 2, 3 cambios...) y el juego muestra el resultado en la barra. Si el número no se puede mostrar, aparece un `?` gris; pasando el mouse por la barra te dice por qué.
+
 ## Dónde y cuándo aparece
 
 - **Al principio, en el medio de la pantalla**, un poco más abajo que tu personaje. **Arrastrala con el mouse** adonde quieras; el lugar queda guardado.
 - **Se ve siempre con el druida**, en cualquier forma. Con `/mana formas` aparece solo en oso y gato.
 - **Muerto:** no se ve.
 - **Otras clases:** el addon no hace nada.
-- **Al entrar** avisa en el chat: "Mana Druida: 1.1.4 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
+- **Al entrar** avisa en el chat: "Mana Druida: 1.1.5 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
 
 ## Comandos
 

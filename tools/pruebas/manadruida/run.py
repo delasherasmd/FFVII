@@ -28,7 +28,7 @@ local B = ManaDruidaBar
 check(B ~= nil, "no bar for a druid")
 local ev = T.frames[1]
 check(ev.events.UPDATE_SHAPESHIFT_FORM and ev.events.UNIT_DISPLAYPOWER and ev.events.SPELLS_CHANGED, "shapeshift events not registered")
-check(ChatHas("1.1.4 lista"), "no loaded message")
+check(ChatHas("1.1.5 lista"), "no loaded message")
 -- Al principio: en el medio de la pantalla, visible y suelta para arrastrar.
 local p = B.points[1]
 check(p[1] == "CENTER" and p[2] == UIParent and p[3] == "CENTER" and p[4] == 0 and p[5] == -100, "default position not centered")
@@ -165,18 +165,115 @@ SlashCmdList.MANADRUIDA("")
 check(ChatHas("arrastrala con el mouse") and ChatHas("/mana fijar") and ChatHas("/mana formas") and ChatHas("/mana costo"), "help")
 
 if flavor == "forever" then
-	-- Valores secretos en combate: la barra sigue, sin cuentas.
+	-- Maná escondido de golpe: el juego hace las cuentas y las muestra.
 	G.powerType, G.form = 3, 3
-	G.mana = Secret()
+	G.mana = Secret(1520)
 	Fire("UPDATE_SHAPESHIFT_FORM")
-	check(B.shown and B.value == G.mana and B.text.text == "" and B.shifts.text == "" and not B.mark.shown and not B.spark.shown, "secret values")
+	check(B.shown and B.value == G.mana and B.text.text == "1520 / 2400" and B.text.secretText, "secret text: " .. tostring(B.text.text))
+	check(B.shifts.text == "3" and B.shifts.secretText and B.shifts.alpha == 1 and B.zero.alpha == 0 and B.mark.shown, "secret shifts: " .. tostring(B.shifts.text))
 	G.mana = 1800
 	Tick(B, 0.2)
-	check(B.text.text == "1800 / 2400" and B.shifts.text == "3", "back after secret values")
+	check(B.text.text == "1800 / 2400" and not B.text.secretText and B.shifts.text == "3" and not B.shifts.secretText
+		and B.shifts.alpha == 1 and not B.zero.shown and B.spark.alpha == 1, "back after secret values")
+	check(B.spark.points[1][2] == B and math.abs(B.spark.points[1][4] - 130 * 1800 / 2400) < 0.01, "spark not back on the bar")
 	G.powerType, G.form = 0, 0
 	Fire("UPDATE_SHAPESHIFT_FORM")
 end
 SAVED = ManaDruidaDB
+"""
+
+# Forever de verdad: tu maná actual viene escondido siempre; el máximo se lee.
+HIDDEN = r"""
+SetFlavor("forever")
+G.forms = { [1] = 9634, [3] = 768 }
+G.costs = { [9634] = { { type = 0, cost = 600 } }, [768] = { { type = 0, cost = 500 } } }
+G.mana = Secret(2400)
+LoadAddon(ADDON)
+local B = ManaDruidaBar
+check(B.shown and B.value == G.mana, "bar with hidden mana")
+check(B.text.text == "2400 / 2400" and B.text.secretText, "hidden text: " .. tostring(B.text.text))
+-- Forma normal: la más barata entre gato (500) y oso (600) -> 4.
+check(B.shifts.text == "4" and B.shifts.secretText and B.shifts.alpha == 1 and B.zero.shown and B.zero.alpha == 0, "caster: " .. tostring(B.shifts.text))
+check(B.mark.shown and math.abs(B.mark.points[1][4] - 130 * 500 / 2400) < 0.01, "mark with hidden mana")
+check(B.spark.points[1][2] == B.fill and B.spark.points[1][3] == "RIGHT" and B.spark.alpha == 0, "spark on the fill, off when full")
+B.scripts.OnEnter(B)
+for _, line in ipairs(GameTooltip.lines) do check(not line:find("Sin número"), "note shown while the number is there") end
+
+-- Gato: justo en cada borde de la escalera.
+G.powerType, G.form = 3, 3
+for _, case in ipairs({ { 1520, 3 }, { 1500, 3 }, { 1499, 2 }, { 1000, 2 }, { 999, 1 }, { 500, 1 }, { 499, 0 }, { 1, 0 }, { 0, 0 } }) do
+	G.mana = Secret(case[1])
+	Fire("UNIT_POWER_FREQUENT", "player", "MANA")
+	check(B.shifts.text == tostring(case[2]), case[1] .. " mana -> " .. tostring(B.shifts.text) .. ", wanted " .. case[2])
+	local enough = case[2] > 0
+	check(B.shifts.alpha == (enough and 1 or 0) and B.zero.alpha == (enough and 0 or 1), case[1] .. " mana: wrong color")
+	local sparkOn = case[1] > 0 and case[1] < 2400
+	check(B.spark.alpha == (sparkOn and 1 or 0), case[1] .. " mana: spark alpha " .. tostring(B.spark.alpha))
+end
+
+-- Oso (600): 1800 -> 3, 1799 -> 2. Las curvas se arman una vez por costo, no a cada rato.
+G.powerType, G.form, G.mana = 1, 1, Secret(1800)
+Fire("UPDATE_SHAPESHIFT_FORM")
+check(B.shifts.text == "3", "bear 1800: " .. tostring(B.shifts.text))
+local built = T.curves
+G.mana = Secret(1799)
+Tick(B, 0.2) Tick(B, 0.2)
+check(B.shifts.text == "2" and T.curves == built, "bear 1799 or curves rebuilt: " .. tostring(B.shifts.text))
+-- Subís de nivel: más maná máximo, la escalera se rehace.
+G.maxMana = 3000
+Fire("UNIT_MAXPOWER", "player")
+check(B.text.text == "1799 / 3000" and B.shifts.text == "2" and T.curves > built, "max change")
+check(math.abs(B.mark.points[1][4] - 130 * 600 / 3000) < 0.01, "mark after max change")
+
+-- Si el juego no deja usar la cuenta para el color: el número igual se ve, en dorado.
+T.noSecretAlpha = true
+G.mana = Secret(100)
+Tick(B, 0.2)
+check(B.shifts.text == "0" and B.shifts.alpha == 1 and not B.zero.shown, "no secret alpha: " .. tostring(B.shifts.text))
+T.noSecretAlpha = nil
+
+-- Si el juego no deja escribir el número con formato: lo escribe abreviado (como otros addons de Forever).
+T.noSecretFormat = true
+G.mana = Secret(1250)
+Tick(B, 0.2)
+check(B.shifts.text == "2" and B.shifts.secretText and B.text.text == "1250" and B.text.secretText, "no secret format: " .. tostring(B.shifts.text) .. " " .. tostring(B.text.text))
+T.noSecretFormat = nil
+G.mana = Secret(100)
+Tick(B, 0.2)
+
+-- /mana costo cuenta que el maná viene escondido y que el número se ve.
+SlashCmdList.MANADRUIDA("costo")
+check(ChatHas("escondido por el juego") and ChatHas("curvas%): sí") and ChatHas("el número de cambios se está mostrando"), "/mana costo with hidden mana")
+
+-- Sin curvas en el juego: "?" y el porqué en el cartel.
+local keep = UnitPowerPercent
+UnitPowerPercent = nil
+Tick(B, 0.2)
+check(B.shifts.text == "?" and not B.mark.shown and B.text.text == "100 / 3000", "no curves: " .. tostring(B.shifts.text))
+B.scripts.OnEnter(B)
+check(GameTooltip.lines[5] and GameTooltip.lines[5]:find("Sin número de cambios: el juego esconde tu maná"), "no reason in tooltip")
+UnitPowerPercent = keep
+
+-- Máximo escondido también: la barra y el número, sin cuentas.
+G.maxMana = Secret(3000)
+Tick(B, 0.2)
+check(B.text.text == "100 / 3000" and B.shifts.text == "" and not B.mark.shown and not B.spark.shown, "hidden max")
+G.maxMana = 3000
+Tick(B, 0.2)
+check(B.shifts.text == "0", "back from hidden max")
+"""
+
+# Formas sin costo a la vista: "?" y el porqué en el cartel.
+NO_COST = r"""
+SetFlavor(FLAVOR)
+G.forms = { [1] = 5487, [2] = 768 }
+LoadAddon(ADDON)
+local B = ManaDruidaBar
+check(B.shifts.text == "?" and not B.mark.shown, "unknown cost: " .. tostring(B.shifts.text))
+B.scripts.OnEnter(B)
+check(GameTooltip.lines[5] and GameTooltip.lines[5]:find("no encontré cuánto cuesta"), "no reason in tooltip")
+SlashCmdList.MANADRUIDA("costo")
+check(ChatHas("no pude leer el costo") and ChatHas("sin número de cambios: no encontré"), "/mana costo without costs")
 """
 
 # Druida de nivel bajo, sin formas: la barra se ve, sin número ni raya.
@@ -199,7 +296,7 @@ local B = ManaDruidaBar
 local p = B.points[1]
 check(p[1] == "TOPLEFT" and p[2] == UIParent and p[4] == 40 and p[5] == -200, "position not restored")
 check(B.scale == 1.5, "scale not restored")
-check(ChatHas("1.1.4 lista"), "no loaded message after reload")
+check(ChatHas("1.1.5 lista"), "no loaded message after reload")
 SlashCmdList.MANADRUIDA("fijar")
 SlashCmdList.MANADRUIDA("reiniciar")
 p = B.points[1]
@@ -266,7 +363,9 @@ def main():
                 fails2, _ = run(flavor, RELOAD, saved)
                 fails3, _ = run(flavor, UPGRADE)
                 fails4, _ = run(flavor, NO_FORMS)
-                fails = "\n".join(x for x in (fails, fails2, fails3, fails4) if x)
+                fails5, _ = run(flavor, NO_COST)
+                fails6 = run(flavor, HIDDEN)[0] if flavor == "forever" else ""
+                fails = "\n".join(x for x in (fails, fails2, fails3, fails4, fails5, fails6) if x)
             print(f"== {flavor}: {name} -- {'OK' if not fails else 'FALLAS'}")
             if fails:
                 ok = False

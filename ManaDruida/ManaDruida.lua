@@ -24,8 +24,8 @@ local function Version()
 	return get and get(ADDON_NAME, "Version") or ""
 end
 
--- En el cliente moderno algunos valores pueden venir "secretos" en combate: se pueden mostrar en la barra,
--- pero no sumar ni comparar.
+-- En el cliente moderno algunos valores vienen "secretos": se pueden mostrar, pero el addon no los puede
+-- sumar ni comparar. En Forever tu maná actual viene así siempre, también fuera de combate.
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value) and true or false
 end
@@ -141,6 +141,52 @@ local function SpellName(spellID)
 	return name or tostring(spellID)
 end
 
+-- Cuentas con el maná escondido ----------------------------------------------------------------------
+-- El addon no puede leer el maná, pero el juego sí puede pasarlo por una "curva" armada por el addon
+-- (UnitPowerPercent) y mostrar el resultado. La curva va de la fracción de maná (0 a 1) a lo que queremos ver.
+
+local CreateCurve = C_CurveUtil and C_CurveUtil.CreateCurve
+local LINEAR = (Enum and Enum.LuaCurveType and Enum.LuaCurveType.Linear) or 0
+local GAP = 0.00001 -- ancho de cada salto de la curva: mucho menos que 1 punto de maná
+local curves, curvesKey, sparkCurve
+
+local function NewCurve(points)
+	local curve = CreateCurve()
+	curve:SetType(LINEAR)
+	for _, point in ipairs(points) do curve:AddPoint(point[1], point[2]) end
+	return curve
+end
+
+-- Escalera: cuántos cambios entran en cada fracción del maná, y dos llaves de luz (alcanza / no alcanza).
+local function CurvesFor(cost, maximum)
+	local key = cost .. ":" .. maximum
+	if curvesKey == key then return curves end
+	local step = cost / maximum
+	local gap = math.min(GAP, step / 4)
+	local count = { { 0, 0 } }
+	local k = 1
+	while k * step <= 1 and k <= 99 do
+		tinsert(count, { k * step - 2 * gap, k - 1 })
+		tinsert(count, { k * step - gap, k })
+		k = k + 1
+	end
+	tinsert(count, { 1, k - 1 })
+	local enough, short
+	if step <= 1 then
+		enough = { { 0, 0 }, { step - 2 * gap, 0 }, { step - gap, 1 }, { 1, 1 } }
+		short = { { 0, 1 }, { step - 2 * gap, 1 }, { step - gap, 0 }, { 1, 0 } }
+	else
+		enough, short = { { 0, 0 }, { 1, 0 } }, { { 0, 1 }, { 1, 1 } }
+	end
+	curves = { count = NewCurve(count), enough = NewCurve(enough), short = NewCurve(short) }
+	curvesKey = key
+	return curves
+end
+
+local function ManaThrough(curve)
+	return UnitPowerPercent("player", MANA, false, curve)
+end
+
 -- Oso y gato usan furia y energía; las demás formas siguen con maná.
 local function InAnimalForm()
 	local powerType = UnitPowerType("player")
@@ -153,6 +199,95 @@ local function ShouldShow()
 	return true
 end
 
+local shiftsNote -- por qué no se ve el número de cambios (nil si se ve)
+
+local function ShowText(current, maximum)
+	if not IsSecret(current) and not IsSecret(maximum) then
+		bar.text:SetText(format("%d / %d", current, maximum))
+	elseif not pcall(bar.text.SetFormattedText, bar.text, "%d / %d", current, maximum)
+		and not (AbbreviateNumbers and pcall(function() bar.text:SetText(AbbreviateNumbers(current)) end)) then
+		bar.text:SetText("")
+	end
+end
+
+local function HideShifts(note, mark)
+	shiftsNote = note
+	bar.shifts:SetText(mark or "")
+	bar.shifts:SetTextColor(0.6, 0.6, 0.6)
+	bar.shifts:SetAlpha(1)
+	bar.zero:Hide()
+	bar.mark:Hide()
+end
+
+local function PlaceMark(cost, maximum)
+	bar.mark:ClearAllPoints()
+	bar.mark:SetPoint("CENTER", bar, "LEFT", bar:GetWidth() * math.min(1, cost / maximum), 0)
+	bar.mark:Show()
+end
+
+-- Maná a la vista: cuentas normales.
+local function ReadableShifts(current, maximum, cost)
+	local shifts = math.floor(current / cost)
+	bar.shifts:SetText(tostring(shifts)) -- solo el número: cuántos cambios de forma te alcanzan
+	if shifts > 0 then
+		bar.shifts:SetTextColor(1, 0.82, 0)
+	else
+		bar.shifts:SetTextColor(1, 0.25, 0.25)
+	end
+	bar.shifts:SetAlpha(1)
+	bar.zero:Hide()
+end
+
+-- Maná escondido (Forever): el juego hace la cuenta con las curvas y la muestra.
+local function HiddenShifts(maximum, cost)
+	if not CreateCurve or not UnitPowerPercent then
+		return false, "el juego esconde tu maná y no deja hacer cuentas con él"
+	end
+	local ok, set = pcall(CurvesFor, cost, maximum)
+	if not ok then return false, "no pude armar la cuenta: " .. tostring(set) end
+	local okCount, count = pcall(ManaThrough, set.count)
+	if not okCount then return false, "el juego no deja hacer la cuenta: " .. tostring(count) end
+	if not pcall(bar.shifts.SetFormattedText, bar.shifts, "%d", count)
+		and not (AbbreviateNumbers and pcall(function() bar.shifts:SetText(AbbreviateNumbers(count)) end)) then
+		return false, "el juego no deja mostrar la cuenta"
+	end
+	bar.shifts:SetTextColor(1, 0.82, 0)
+	-- Dorado si alcanza; si no alcanza, un 0 rojo encima.
+	if pcall(function()
+		bar.shifts:SetAlpha(ManaThrough(set.enough))
+		bar.zero:SetAlpha(ManaThrough(set.short))
+	end) then
+		bar.zero:Show()
+	else
+		bar.shifts:SetAlpha(1)
+		bar.zero:Hide()
+	end
+	return true
+end
+
+local function PlaceSpark(current, maximum)
+	if not IsSecret(current) then
+		local fill = maximum > 0 and current / maximum or 0
+		bar.spark:SetAlpha(1)
+		if fill > 0 and fill < 1 then
+			bar.spark:ClearAllPoints()
+			bar.spark:SetPoint("CENTER", bar, "LEFT", bar:GetWidth() * fill, 0)
+			bar.spark:Show()
+		else
+			bar.spark:Hide()
+		end
+		return
+	end
+	-- Escondido: la punta va pegada al final del relleno, y se apaga con la barra llena o vacía.
+	local ok = CreateCurve and UnitPowerPercent and pcall(function()
+		sparkCurve = sparkCurve or NewCurve({ { 0, 0 }, { GAP, 1 }, { 1 - GAP, 1 }, { 1, 0 } })
+		bar.spark:ClearAllPoints()
+		bar.spark:SetPoint("CENTER", bar:GetStatusBarTexture(), "RIGHT", 0, 0)
+		bar.spark:SetAlpha(ManaThrough(sparkCurve))
+	end)
+	if ok then bar.spark:Show() else bar.spark:Hide() end
+end
+
 local function Update()
 	if not bar then return end
 	if not ShouldShow() then
@@ -162,45 +297,46 @@ local function Update()
 	bar:Show()
 
 	local current, maximum = UnitPower("player", MANA), UnitPowerMax("player", MANA)
-	if IsSecret(current) or IsSecret(maximum) then
-		-- Solo la barra; el número y los cambios vuelven cuando el juego los deja leer.
+	if IsSecret(maximum) then
+		-- Sin el máximo no hay dónde marcar nada: solo la barra y el número.
 		bar:SetMinMaxValues(0, maximum)
 		bar:SetValue(current)
-		bar.text:SetText("")
-		bar.shifts:SetText("")
-		bar.mark:Hide()
+		ShowText(current, maximum)
 		bar.spark:Hide()
+		HideShifts("el juego esconde tu maná máximo")
 		return
 	end
 	maximum = maximum or 0
-	current = current or 0
+	if not IsSecret(current) then current = current or 0 end
 	bar:SetMinMaxValues(0, math.max(1, maximum))
 	bar:SetValue(current)
-	bar.text:SetText(format("%d / %d", current, maximum))
-	local fill = maximum > 0 and current / maximum or 0
-	if fill > 0 and fill < 1 then
-		bar.spark:ClearAllPoints()
-		bar.spark:SetPoint("CENTER", bar, "LEFT", bar:GetWidth() * fill, 0)
-		bar.spark:Show()
-	else
-		bar.spark:Hide()
-	end
+	ShowText(current, maximum)
+	PlaceSpark(current, maximum)
 
-	local cost = ShiftCost()
-	if cost and maximum > 0 then
-		local shifts = math.floor(current / cost)
-		bar.shifts:SetText(tostring(shifts)) -- solo el número: cuántos cambios de forma te alcanzan
-		if shifts > 0 then
-			bar.shifts:SetTextColor(1, 0.82, 0)
+	local ok, cost = pcall(ShiftCost)
+	if not ok then
+		HideShifts("error: " .. tostring(cost), "?")
+	elseif not cost then
+		local forms = (GetNumShapeshiftForms and GetNumShapeshiftForms()) or 0
+		if forms > 0 then
+			HideShifts("no encontré cuánto cuesta cambiar de forma", "?")
 		else
-			bar.shifts:SetTextColor(1, 0.25, 0.25)
+			HideShifts("todavía no tenés formas")
 		end
-		bar.mark:ClearAllPoints()
-		bar.mark:SetPoint("CENTER", bar, "LEFT", bar:GetWidth() * math.min(1, cost / maximum), 0)
-		bar.mark:Show()
+	elseif maximum <= 0 then
+		HideShifts("tu maná máximo es 0")
+	elseif IsSecret(current) then
+		local shown, why = HiddenShifts(maximum, cost)
+		if shown then
+			shiftsNote = nil
+			PlaceMark(cost, maximum)
+		else
+			HideShifts(why, "?")
+		end
 	else
-		bar.shifts:SetText("")
-		bar.mark:Hide()
+		shiftsNote = nil
+		ReadableShifts(current, maximum, cost)
+		PlaceMark(cost, maximum)
 	end
 end
 
@@ -294,6 +430,14 @@ local function CreateBar()
 	shifts:SetPoint("LEFT", bar, "RIGHT", 7, 0)
 	bar.shifts = shifts
 
+	-- Con el maná escondido, el 0 rojo va aparte y el juego decide cuál de los dos se ve.
+	local zero = edge:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
+	zero:SetPoint("LEFT", bar, "RIGHT", 7, 0)
+	zero:SetText("0")
+	zero:SetTextColor(1, 0.25, 0.25)
+	zero:Hide()
+	bar.zero = zero
+
 	bar:SetMovable(true)
 	bar:RegisterForDrag("LeftButton")
 	bar:SetScript("OnDragStart", function(self)
@@ -314,6 +458,9 @@ local function CreateBar()
 		GameTooltip:AddLine("El número de la derecha: cuántos cambios de forma te alcanzan.", 1, 1, 1)
 		GameTooltip:AddLine("Arrastrala para moverla.", 1, 1, 1)
 		GameTooltip:AddLine("/mana fijar: dejarla quieta. /mana: más opciones.", 1, 1, 1)
+		if shiftsNote then
+			GameTooltip:AddLine("Sin número de cambios: " .. shiftsNote .. ". Probá /mana costo.", 1, 0.5, 0.5, true)
+		end
 		GameTooltip:Show()
 	end)
 	bar:SetScript("OnLeave", function()
@@ -381,9 +528,18 @@ SlashCmdList.MANADRUIDA = function(input)
 			Print(format("%d. %s (%s): juego %s, cartel %s.", i, SpellName(spellID), tostring(spellID),
 				tostring(api or "-"), tostring(tooltip or "-")))
 		end
-		local cost = ShiftCost()
+		local okCost, cost = pcall(ShiftCost)
+		if not okCost then
+			Print("error al buscar el costo: " .. tostring(cost))
+			cost = nil
+		end
 		Print(cost and format("cada cambio de forma cuesta %d de maná.", cost) or "no pude leer el costo de ninguna forma: pasale esto a quien te armó el addon.")
+		local hidden = IsSecret(UnitPower("player", MANA))
+		Print(format("tu maná: %s. Cuentas del juego (curvas): %s.",
+			hidden and "escondido por el juego (en Forever es normal)" or "a la vista",
+			(CreateCurve and UnitPowerPercent) and "sí" or "no"))
 		Update()
+		Print(shiftsNote and ("sin número de cambios: " .. shiftsNote .. ".") or "el número de cambios se está mostrando.")
 	elseif command == "reiniciar" or command == "reset" then
 		db.position, db.scale, db.locked = nil, nil, nil
 		PlaceBar()

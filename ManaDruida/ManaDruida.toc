@@ -3,7 +3,7 @@
 ## Interface: 16001, 11508, 11509
 ## Title: Mana Druida
 ## Notes: Tu barra de maná siempre a la vista con el druida, también en oso y gato, con cuántos cambios de forma te alcanzan. /mana
-## Version: 1.1.4
+## Version: 1.1.5
 ## SavedVariables: ManaDruidaDB
 
 ManaDruida.lua
