@@ -2,6 +2,8 @@
 
 Seis addons gratis, en español. Cada uno se baja con un clic y se instala copiando una carpeta.
 
+También está como PDF, con dibujos de cada addon y los botones de descarga: [GuiaAddons.pdf](https://github.com/delasherasmd/FFVII/raw/claude/eager-feynman-huczc9/dist/GuiaAddons.pdf).
+
 | Addon | Para qué sirve | Juego | Comando | Bajar |
 |---|---|---|---|---|
 | **Questie Relevancia** | Ordena tus misiones por puntaje de 0 a 100 y evalúa tu equipo. Necesita **Questie**. | Forever y Era | `/qr` | [QuestieRelevancia.zip](https://github.com/delasherasmd/FFVII/raw/claude/eager-feynman-huczc9/dist/QuestieRelevancia.zip) |
