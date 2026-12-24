@@ -5,11 +5,11 @@ Addon para **WoW Forever** y **WoW Classic Era**. Cuando tu druida está en **fo
 ## Qué muestra
 
 - **La barra de maná** con el número: por ejemplo `1520 / 2400`. Se actualiza diez veces por segundo.
-- **Cuántos cambios de forma te alcanzan**: el número a la derecha de la barra, cuando estás transformado, por ejemplo `3`. Es lo que necesitás para el *powershifting*: salir y volver a entrar en la forma para recargar energía o furia. En dorado si te alcanza para al menos uno; en rojo si no te alcanza para ninguno (`0`).
+- **Cuántos cambios de forma te alcanzan**: el número a la derecha de la barra, por ejemplo `3`. Transformado, cuenta con lo que cuesta volver a entrar en esa forma; en forma normal, con la más barata entre gato y oso. Es lo que necesitás para el *powershifting*: salir y volver a entrar en la forma para recargar energía o furia. En dorado si te alcanza para al menos uno; en rojo si no te alcanza para ninguno (`0`).
 - **Una raya dorada** sobre la barra: marca lo que cuesta un cambio de forma. Si el maná está a la derecha de la raya, podés cambiar.
 - **Un borde fino dorado**, con las puntas redondeadas. Se ilumina cuando pasás el mouse y más cuando la arrastrás. La parte vacía se ve azul oscuro y una punta brillante marca dónde termina tu maná.
 
-El costo lo pide al juego para la forma en la que estás, así que tiene en cuenta los talentos que lo bajan.
+El costo lo pide al juego, así que tiene en cuenta los talentos que lo bajan. Si el juego no lo da, lo lee del cartel del hechizo. En combate, si el juego lo esconde, usa el último que leyó. Con `/mana costo` ves cuánto cuesta cada forma; si el número no aparece, ese comando dice por qué.
 
 ## Dónde y cuándo aparece
 
@@ -17,7 +17,7 @@ El costo lo pide al juego para la forma en la que estás, así que tiene en cuen
 - **Se ve siempre con el druida**, en cualquier forma. Con `/mana formas` aparece solo en oso y gato.
 - **Muerto:** no se ve.
 - **Otras clases:** el addon no hace nada.
-- **Al entrar** avisa en el chat: "Mana Druida: 1.1.3 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
+- **Al entrar** avisa en el chat: "Mana Druida: 1.1.4 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
 
 ## Comandos
 
@@ -28,6 +28,7 @@ El costo lo pide al juego para la forma en la que estás, así que tiene en cuen
 | `/mana formas` | Mostrarla solo en oso y gato, o siempre. |
 | `/mana tamaño 1.3` | Más grande o más chica, de 0.5 a 2.5. |
 | `/mana reiniciar` | Vuelve al medio de la pantalla, con el tamaño de siempre. |
+| `/mana costo` | Cuánto cuesta cada forma, para revisar si el número no aparece. |
 
 ## Instalación
 

@@ -30,21 +30,115 @@ local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value) and true or false
 end
 
--- Costo en maná de volver a entrar en la forma actual (lo que cuesta un powershift).
+-- Costo en maná de un cambio de forma (lo que cuesta un powershift) ---------------------------------
+
 local GetPowerCost = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
-local function ShiftCost()
-	local form = GetShapeshiftForm and GetShapeshiftForm() or 0
-	if not form or form == 0 or not GetShapeshiftFormInfo or not GetPowerCost then return nil end
-	local spellID = select(4, GetShapeshiftFormInfo(form))
-	if not spellID then return nil end
-	local costs = GetPowerCost(spellID)
-	if type(costs) ~= "table" then return nil end
-	for _, cost in ipairs(costs) do
-		if cost.type == MANA and not IsSecret(cost.cost) and (cost.cost or 0) > 0 then
-			return cost.cost
+local ANIMAL_FORMS = { [768] = true, [5487] = true, [9634] = true } -- gato, oso, oso temible
+local TOOLTIP_EVERY = 5 -- segundos entre lecturas del cartel de una misma forma
+local knownCost = {}    -- último costo que se pudo leer de cada forma: sirve en combate si el juego lo esconde
+local tooltipTime = {}
+local scanner
+
+local function Readable(value)
+	return value ~= nil and not IsSecret(value)
+end
+
+-- Maná sin el que da el intelecto (para los costos en "% del maná base").
+local function BaseMana()
+	local maximum = UnitPowerMax("player", MANA)
+	local intellect = UnitStat and select(2, UnitStat("player", 4))
+	if not Readable(maximum) or not Readable(intellect) or maximum <= 0 then return nil end
+	local fromIntellect = math.min(20, intellect) + 15 * math.max(0, intellect - 20)
+	return math.max(1, maximum - fromIntellect)
+end
+
+local function FromPercent(percent)
+	local base = BaseMana()
+	if base and Readable(percent) and percent > 0 then return math.floor(base * percent / 100 + 0.5) end
+	return nil
+end
+
+-- 1) Lo que dice el juego del hechizo.
+local function ApiCost(spellID)
+	if not GetPowerCost or not spellID then return nil end
+	local ok, costs = pcall(GetPowerCost, spellID)
+	if not ok or type(costs) ~= "table" then return nil end
+	for _, entry in ipairs(costs) do
+		if Readable(entry.type) and entry.type == MANA then
+			if Readable(entry.cost) and entry.cost > 0 then return entry.cost end
+			local cost = FromPercent(entry.costPercent)
+			if cost then return cost end
 		end
 	end
 	return nil
+end
+
+-- 2) Lo que dice el cartel del hechizo ("330 Mana" o "35% of base mana"). Solo fuera de combate.
+local function TooltipCost(spellID, force)
+	if not spellID or (InCombatLockdown and InCombatLockdown()) then return nil end
+	local now = GetTime and GetTime() or 0
+	if not force and tooltipTime[spellID] and now - tooltipTime[spellID] < TOOLTIP_EVERY then return nil end
+	tooltipTime[spellID] = now
+	if not scanner then
+		scanner = CreateFrame("GameTooltip", "ManaDruidaScanTooltip", nil, "GameTooltipTemplate")
+	end
+	scanner:SetOwner(WorldFrame or UIParent, "ANCHOR_NONE")
+	scanner:ClearLines()
+	scanner:SetSpellByID(spellID)
+	local found
+	for i = 1, scanner:NumLines() or 0 do
+		for _, side in ipairs({ "Left", "Right" }) do
+			local line = _G["ManaDruidaScanTooltipText" .. side .. i]
+			local text = line and line:GetText()
+			if not found and type(text) == "string" and Readable(text) then
+				local amount = text:match("^([%d%.,]+) [Mm]ana") or text:match("^([%d%.,]+) de [Mm]an")
+				amount = amount and tonumber((amount:gsub("[%.,]", "")))
+				if amount and amount > 0 then
+					found = amount
+				else
+					local percent = text:match("([%d%.]+)%% of base mana") or text:match("([%d%.]+)%% del man")
+					found = percent and FromPercent(tonumber(percent))
+				end
+			end
+		end
+	end
+	scanner:Hide()
+	return found
+end
+
+local function FormCost(spellID)
+	if not spellID then return nil end
+	local cost = ApiCost(spellID) or TooltipCost(spellID)
+	if cost then knownCost[spellID] = cost end
+	return knownCost[spellID]
+end
+
+local function FormSpell(index)
+	if not GetShapeshiftFormInfo or not index or index <= 0 then return nil end
+	return (select(4, GetShapeshiftFormInfo(index)))
+end
+
+-- Transformado: lo que cuesta volver a entrar en esa forma. En forma normal: la más barata entre gato y oso.
+local function ShiftCost()
+	local form = GetShapeshiftForm and GetShapeshiftForm() or 0
+	local cost = Readable(form) and FormCost(FormSpell(form))
+	if cost then return cost end
+	local animal, any
+	for i = 1, (GetNumShapeshiftForms and GetNumShapeshiftForms()) or 0 do
+		local spellID = FormSpell(i)
+		local formCost = FormCost(spellID)
+		if formCost then
+			if ANIMAL_FORMS[spellID] then animal = math.min(animal or formCost, formCost) end
+			any = math.min(any or formCost, formCost)
+		end
+	end
+	return animal or any
+end
+
+local function SpellName(spellID)
+	local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
+	if not name and GetSpellInfo then name = GetSpellInfo(spellID) end
+	return name or tostring(spellID)
 end
 
 -- Oso y gato usan furia y energía; las demás formas siguen con maná.
@@ -247,6 +341,7 @@ local function Help()
 	Print("/mana formas: mostrarla solo en oso y gato, o siempre.")
 	Print("/mana tamaño 1.3: más grande o más chica (de 0.5 a 2.5).")
 	Print("/mana reiniciar: volver al medio de la pantalla y al tamaño de siempre.")
+	Print("/mana costo: cuánto cuesta cada forma, por si el número no aparece.")
 end
 
 SLASH_MANADRUIDA1 = "/mana"
@@ -276,6 +371,19 @@ SlashCmdList.MANADRUIDA = function(input)
 		PlaceBar()
 		Update()
 		Print(format("tamaño %.1f.", scale))
+	elseif command == "costo" or command == "costos" then
+		local count = (GetNumShapeshiftForms and GetNumShapeshiftForms()) or 0
+		Print(format("forma actual: %s. Formas que conozco: %d.", tostring(GetShapeshiftForm and GetShapeshiftForm() or 0), count))
+		for i = 1, count do
+			local spellID = FormSpell(i)
+			local api, tooltip = ApiCost(spellID), TooltipCost(spellID, true)
+			if api or tooltip then knownCost[spellID] = api or tooltip end
+			Print(format("%d. %s (%s): juego %s, cartel %s.", i, SpellName(spellID), tostring(spellID),
+				tostring(api or "-"), tostring(tooltip or "-")))
+		end
+		local cost = ShiftCost()
+		Print(cost and format("cada cambio de forma cuesta %d de maná.", cost) or "no pude leer el costo de ninguna forma: pasale esto a quien te armó el addon.")
+		Update()
 	elseif command == "reiniciar" or command == "reset" then
 		db.position, db.scale, db.locked = nil, nil, nil
 		PlaceBar()
@@ -311,7 +419,8 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		-- Cualquier cambio de forma, maná, muerte o talentos actualiza al instante; el resto lo cubre el repaso.
 		for _, name in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "UNIT_DISPLAYPOWER",
 			"UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "PLAYER_DEAD", "PLAYER_ALIVE",
-			"PLAYER_UNGHOST", "SPELLS_CHANGED" }) do
+			"PLAYER_UNGHOST", "SPELLS_CHANGED", "UPDATE_SHAPESHIFT_FORMS", "PLAYER_LEVEL_UP", "CHARACTER_POINTS_CHANGED",
+			"PLAYER_TALENT_UPDATE" }) do
 			pcall(self.RegisterEvent, self, name)
 		end
 		Print(format("%s lista. Arrastrá la barra para moverla; /mana para opciones.", Version()))

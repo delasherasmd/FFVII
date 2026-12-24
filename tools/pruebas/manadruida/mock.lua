@@ -1,7 +1,7 @@
 -- Simulación mínima de WoW para probar Mana Druida fuera del juego (Lua 5.1).
 T = { chat = {}, frames = {}, failEvents = {} }
 G = { class = "DRUID", powerType = 0, mana = 2400, maxMana = 2400, form = 0, dead = false,
-	forms = {}, costs = {} }
+	forms = {}, costs = {}, tips = {}, intellect = 50, combat = false, now = 0 }
 
 function noop() end
 format = string.format
@@ -49,7 +49,7 @@ function NewWidget(kind, name, parent)
 	return setmetatable({ kind = kind, name = name, parent = parent, shown = true, scripts = {}, events = {}, points = {} }, Widget)
 end
 function CreateFrame(kind, name, parent, template)
-	local frame = NewWidget(kind, name, parent)
+	local frame = kind == "GameTooltip" and NewScanTooltip(name) or NewWidget(kind, name, parent)
 	frame.template = template
 	table.insert(T.frames, frame)
 	if name then _G[name] = frame end
@@ -77,7 +77,7 @@ PlayerFrame = NewWidget("Button", "PlayerFrame")
 GameTooltip = NewWidget("GameTooltip", "GameTooltip")
 function GameTooltip:SetOwner() self.lines = {} end
 function GameTooltip:AddLine(text) table.insert(self.lines, text) end
-C_AddOns = { GetAddOnMetadata = function(_, field) if field == "Version" then return "1.1.3" end end }
+C_AddOns = { GetAddOnMetadata = function(_, field) if field == "Version" then return "1.1.4" end end }
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) table.insert(T.chat, m) end }
 SlashCmdList = {}
 Enum = { PowerType = { Mana = 0, Rage = 1, Energy = 3 } }
@@ -90,6 +90,25 @@ function UnitPowerMax(_, kind) assert(kind == 0, "mana must be asked explicitly"
 function UnitIsDeadOrGhost() return G.dead end
 function GetShapeshiftForm() return G.form end
 function GetShapeshiftFormInfo(i) local f = G.forms[i] return "icon", true, true, f end
+function GetNumShapeshiftForms() local n = 0 for i in pairs(G.forms) do n = math.max(n, i) end return n end
+function UnitStat(_, i) assert(i == 4, "intellect is stat 4") return 40, G.intellect end
+function InCombatLockdown() return G.combat end
+function GetTime() return G.now end
+function GetSpellInfo(id) return "Hechizo " .. tostring(id) end
+-- El cartel oculto que lee el addon: líneas de texto por hechizo.
+function NewScanTooltip(name)
+	local tip = NewWidget("GameTooltip", name)
+	function tip:SetSpellByID(id)
+		T.scans = (T.scans or 0) + 1
+		self.lines = G.tips[id] or {}
+		for i = 1, 30 do _G[name .. "TextLeft" .. i], _G[name .. "TextRight" .. i] = nil, nil end
+		for i, text in ipairs(self.lines) do
+			_G[name .. "TextLeft" .. i] = { GetText = function() return text end }
+		end
+	end
+	function tip:NumLines() return #(self.lines or {}) end
+	return tip
+end
 local function Costs(spellID) return G.costs[spellID] or {} end
 
 -- Valores "secretos" del cliente moderno: se pueden mostrar, pero no operar.
@@ -102,7 +121,7 @@ function SetFlavor(flavor)
 	WOW_PROJECT_MAINLINE, WOW_PROJECT_CLASSIC = 1, 2
 	if flavor == "forever" then
 		WOW_PROJECT_ID = 1
-		C_Spell = { GetSpellPowerCost = Costs }
+		C_Spell = { GetSpellPowerCost = Costs, GetSpellName = function(id) return "Spell " .. tostring(id) end }
 		GetSpellPowerCost = nil
 		issecretvalue = function(v) return type(v) == "table" and v.secret == true end
 	else

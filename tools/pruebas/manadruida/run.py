@@ -28,11 +28,13 @@ local B = ManaDruidaBar
 check(B ~= nil, "no bar for a druid")
 local ev = T.frames[1]
 check(ev.events.UPDATE_SHAPESHIFT_FORM and ev.events.UNIT_DISPLAYPOWER and ev.events.SPELLS_CHANGED, "shapeshift events not registered")
-check(ChatHas("1.1.3 lista"), "no loaded message")
+check(ChatHas("1.1.4 lista"), "no loaded message")
 -- Al principio: en el medio de la pantalla, visible y suelta para arrastrar.
 local p = B.points[1]
 check(p[1] == "CENTER" and p[2] == UIParent and p[3] == "CENTER" and p[4] == 0 and p[5] == -100, "default position not centered")
-check(B.shown and B.text.text == "2400 / 2400" and B.shifts.text == "", "not visible in caster form")
+-- En forma normal también: cuántos cambios a la forma más barata entre gato (500) y oso (600).
+check(B.shown and B.text.text == "2400 / 2400" and B.shifts.text == "4", "caster form: " .. tostring(B.shifts.text))
+check(B.mark.shown and math.abs(B.mark.points[1][4] - 130 * 500 / 2400) < 0.01, "caster cost mark")
 -- Borde fino dorado apagado, por fuera de la barra; con el maná lleno no hay punta brillante.
 check(B.edge and B.edge.template == "BackdropTemplate" and B.edge.parent == B, "no border frame")
 check(B.edge.border and B.edge.border[1] == 0.78 and B.edge.border[2] == 0.66, "border color")
@@ -69,10 +71,50 @@ check(B.text.text == "500 / 2400", "reacted to another unit")
 G.powerType, G.form, G.mana = 1, 1, 1520
 Fire("UPDATE_SHAPESHIFT_FORM")
 check(B.shown and B.shifts.text == "2", "bear shifts: " .. tostring(B.shifts.text))
+-- Si el juego deja de dar el costo (por ejemplo, escondido en combate), sigue con el último que leyó.
 G.costs[9634] = {}
 Fire("SPELLS_CHANGED")
-check(B.shown and B.text.text == "1520 / 2400" and B.shifts.text == "" and not B.mark.shown, "unknown cost")
+check(B.shown and B.text.text == "1520 / 2400" and B.shifts.text == "2" and B.mark.shown, "last known cost not kept")
 G.costs[9634] = { { type = 0, cost = 600 } }
+
+-- Costo en "% del maná base": 2400 de maná, 50 de intelecto (470 de maná) -> base 1930; 35% = 676.
+G.costs[768] = { { type = 0, cost = 0, costPercent = 35 } }
+G.powerType, G.form, G.mana = 3, 3, 1520
+Fire("UPDATE_SHAPESHIFT_FORM")
+check(B.shifts.text == "2" and math.abs(B.mark.points[1][4] - 130 * 676 / 2400) < 0.01, "percent cost: " .. tostring(B.shifts.text))
+G.costs[768] = { { type = 0, cost = 500 } }
+
+-- Una forma sin costo en el juego: lo lee del cartel del hechizo, y no a cada rato.
+G.forms[5] = 5487
+G.costs[5487] = nil
+G.tips[5487] = { "Bear Form", "330 Mana", "Instant" }
+G.powerType, G.form, G.mana = 1, 5, 1000
+Fire("UPDATE_SHAPESHIFT_FORM")
+check(B.shifts.text == "3", "tooltip cost: " .. tostring(B.shifts.text))
+local scans = T.scans
+Tick(B, 0.2) Tick(B, 0.2)
+check(T.scans == scans, "tooltip read on every update")
+G.now = 10
+G.tips[5487] = { "Bear Form", "1,000 Mana" }
+Tick(B, 0.2)
+check(B.shifts.text == "1", "tooltip with thousands separator: " .. tostring(B.shifts.text))
+-- En combate no lee el cartel, pero se queda con lo último que supo.
+G.combat, G.now = true, 20
+G.tips[5487] = { "Bear Form", "100 Mana" }
+Tick(B, 0.2)
+check(B.shifts.text == "1" and T.scans == scans + 1, "tooltip read in combat")
+G.combat = false
+G.tips[5487] = { "Bear Form", "1,000 Mana" }
+-- Una forma de la que nunca se supo el costo: usa la más barata entre gato y oso (gato, 500).
+G.forms[6] = 99999
+G.form = 6
+Fire("UPDATE_SHAPESHIFT_FORM")
+check(B.shifts.text == "2", "unknown form should fall back to the cheapest known one: " .. tostring(B.shifts.text))
+G.forms[5], G.forms[6], G.tips[5487] = nil, nil, nil
+
+-- /mana costo: dice cuánto cuesta cada forma.
+SlashCmdList.MANADRUIDA("costo")
+check(ChatHas("Formas que conozco: 4") and ChatHas("1%. .-%(9634%): juego 600") and ChatHas("cada cambio de forma cuesta"), "/mana costo")
 
 -- Viaje: se ve (siempre); con /mana formas, solo en oso y gato.
 G.powerType, G.form = 0, 4
@@ -120,7 +162,7 @@ check(ManaDruidaDB.scale == 1.5 and B.scale == 1.5, "scale")
 SlashCmdList.MANADRUIDA("tamaño 9")
 check(ManaDruidaDB.scale == 1.5 and ChatHas("poné un tamaño entre"), "bad scale accepted")
 SlashCmdList.MANADRUIDA("")
-check(ChatHas("arrastrala con el mouse") and ChatHas("/mana fijar") and ChatHas("/mana formas"), "help")
+check(ChatHas("arrastrala con el mouse") and ChatHas("/mana fijar") and ChatHas("/mana formas") and ChatHas("/mana costo"), "help")
 
 if flavor == "forever" then
 	-- Valores secretos en combate: la barra sigue, sin cuentas.
@@ -137,6 +179,16 @@ end
 SAVED = ManaDruidaDB
 """
 
+# Druida de nivel bajo, sin formas: la barra se ve, sin número ni raya.
+NO_FORMS = r"""
+SetFlavor(FLAVOR)
+LoadAddon(ADDON)
+local B = ManaDruidaBar
+check(B.shown and B.text.text == "2400 / 2400" and B.shifts.text == "" and not B.mark.shown, "no forms yet")
+SlashCmdList.MANADRUIDA("costo")
+check(ChatHas("Formas que conozco: 0") and ChatHas("no pude leer el costo"), "/mana costo without forms")
+"""
+
 RELOAD = r"""
 SetFlavor(FLAVOR)
 ManaDruidaDB = SAVED_DB
@@ -147,7 +199,7 @@ local B = ManaDruidaBar
 local p = B.points[1]
 check(p[1] == "TOPLEFT" and p[2] == UIParent and p[4] == 40 and p[5] == -200, "position not restored")
 check(B.scale == 1.5, "scale not restored")
-check(ChatHas("1.1.3 lista"), "no loaded message after reload")
+check(ChatHas("1.1.4 lista"), "no loaded message after reload")
 SlashCmdList.MANADRUIDA("fijar")
 SlashCmdList.MANADRUIDA("reiniciar")
 p = B.points[1]
@@ -213,7 +265,8 @@ def main():
             if name == "druida":
                 fails2, _ = run(flavor, RELOAD, saved)
                 fails3, _ = run(flavor, UPGRADE)
-                fails = "\n".join(x for x in (fails, fails2, fails3) if x)
+                fails4, _ = run(flavor, NO_FORMS)
+                fails = "\n".join(x for x in (fails, fails2, fails3, fails4) if x)
             print(f"== {flavor}: {name} -- {'OK' if not fails else 'FALLAS'}")
             if fails:
                 ok = False
