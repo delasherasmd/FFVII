@@ -16,11 +16,10 @@ function check(cond, msg) if not cond then fails[#fails + 1] = msg end end
 function Fails() return table.concat(fails, "\n") end
 """
 
-# Druida: caster, gato, oso, viaje, muerte, mover, tamaño, valores secretos.
+# Druida: siempre a la vista, formas, muerte, arrastrar, fijar, tamaño, valores secretos.
 DRUID = r"""
 local flavor = FLAVOR
 SetFlavor(flavor)
-local width = flavor == "forever" and 118 or 104
 G.forms = { [1] = 9634, [3] = 768, [4] = 783 }        -- oso temible, gato, viaje
 G.costs = { [9634] = { { type = 0, cost = 600 } }, [768] = { { type = 0, cost = 500 } }, [783] = { { type = 0, cost = 300 } } }
 if flavor == "era" then T.failEvents.UNIT_POWER_FREQUENT = true end -- un evento que el cliente no conoce no rompe nada
@@ -29,25 +28,21 @@ local B = ManaDruidaBar
 check(B ~= nil, "no bar for a druid")
 local ev = T.frames[1]
 check(ev.events.UPDATE_SHAPESHIFT_FORM and ev.events.UNIT_DISPLAYPOWER and ev.events.SPELLS_CHANGED, "shapeshift events not registered")
-check(ChatHas("en oso o gato vas a ver tu maná"), "no welcome message")
-check(ManaDruidaDB.welcomed, "welcome not remembered")
-check(not B.shown, "visible in caster form")
-check(B.mouse == false, "locked bar takes clicks")
+check(ChatHas("1.1.0 lista"), "no loaded message")
+-- Al principio: en el medio de la pantalla, visible y suelta para arrastrar.
 local p = B.points[1]
-if flavor == "forever" then
-	check(p[1] == "TOP" and p[2] == PlayerFrame and p[3] == "BOTTOM" and p[4] == 30 and p[5] == -2, "forever default anchor")
-else
-	check(p[1] == "TOPLEFT" and p[2] == PlayerFrame and p[4] == 100 and p[5] == -67, "era default anchor")
-end
+check(p[1] == "CENTER" and p[2] == UIParent and p[3] == "CENTER" and p[4] == 0 and p[5] == -100, "default position not centered")
+check(B.shown and B.text.text == "2400 / 2400" and B.shifts.text == "", "not visible in caster form")
+check(B.mouse == true, "not draggable by default")
+B.scripts.OnEnter(B)
+check(GameTooltip.lines and GameTooltip.lines[2] == "Arrastrala para moverla.", "no drag tooltip")
 
--- Gato: maná a la vista, cuántos cambios y la raya del costo.
+-- Gato: maná, cuántos cambios y la raya del costo.
 G.powerType, G.form, G.mana = 3, 3, 1520
 Fire("UPDATE_SHAPESHIFT_FORM")
-check(B.shown, "hidden in cat form")
-check(B.text.text == "1520 / 2400", "cat text: " .. tostring(B.text.text))
-check(B.value == 1520 and B.max == 2400, "cat bar value")
+check(B.shown and B.text.text == "1520 / 2400" and B.value == 1520 and B.max == 2400, "cat text: " .. tostring(B.text.text))
 check(B.shifts.text == "3 cambios" and B.shifts.color[1] == 1 and B.shifts.color[2] == 0.82, "cat shifts: " .. tostring(B.shifts.text))
-check(B.mark.shown and math.abs(B.mark.points[1][4] - width * 500 / 2400) < 0.01, "cost mark position")
+check(B.mark.shown and math.abs(B.mark.points[1][4] - 130 * 500 / 2400) < 0.01, "cost mark position")
 
 -- El maná baja: lo toma el repaso aunque el juego no avise.
 G.mana = 400
@@ -55,7 +50,7 @@ Tick(B, 0.05)
 check(B.text.text == "1520 / 2400", "polled too early")
 Tick(B, 0.06)
 check(B.text.text == "400 / 2400", "poll did not update: " .. tostring(B.text.text))
-check(B.shifts.text == "0 cambios" and B.shifts.color[1] == 1 and B.shifts.color[2] == 0.25, "no mana shown in red")
+check(B.shifts.text == "0 cambios" and B.shifts.color[2] == 0.25, "no mana shown in red")
 G.mana = 500
 Fire("UNIT_POWER_UPDATE", "player", "MANA")
 check(B.shifts.text == "1 cambio", "singular: " .. tostring(B.shifts.text))
@@ -63,25 +58,30 @@ G.mana = 10
 Fire("UNIT_POWER_UPDATE", "target", "MANA")
 check(B.text.text == "500 / 2400", "reacted to another unit")
 
--- Oso: el costo de la forma de oso.
+-- Oso, y sin costo conocido.
 G.powerType, G.form, G.mana = 1, 1, 1520
 Fire("UPDATE_SHAPESHIFT_FORM")
 check(B.shown and B.shifts.text == "2 cambios", "bear shifts: " .. tostring(B.shifts.text))
-
--- Sin costo conocido: maná sí, cambios no.
 G.costs[9634] = {}
 Fire("SPELLS_CHANGED")
 check(B.shown and B.text.text == "1520 / 2400" and B.shifts.text == "" and not B.mark.shown, "unknown cost")
 G.costs[9634] = { { type = 0, cost = 600 } }
 
--- Viaje (usa maná): no hace falta la barra.
+-- Viaje: se ve (siempre); con /mana formas, solo en oso y gato.
 G.powerType, G.form = 0, 4
 Fire("UPDATE_SHAPESHIFT_FORM")
-check(not B.shown, "visible in travel form")
-
--- Muerto en gato: se esconde; al revivir vuelve.
+check(B.shown, "hidden in travel form")
+SlashCmdList.MANADRUIDA("formas")
+check(not B.shown and ManaDruidaDB.onlyForms, "only forms: visible in travel form")
 G.powerType, G.form = 3, 3
 Fire("UPDATE_SHAPESHIFT_FORM")
+check(B.shown, "only forms: hidden in cat")
+SlashCmdList.MANADRUIDA("formas")
+G.powerType, G.form = 0, 0
+Fire("UPDATE_SHAPESHIFT_FORM")
+check(B.shown and not ManaDruidaDB.onlyForms, "always again")
+
+-- Muerto: se esconde; al revivir vuelve.
 G.dead = true
 Fire("PLAYER_DEAD")
 check(not B.shown, "visible while dead")
@@ -89,28 +89,25 @@ G.dead = false
 Fire("PLAYER_ALIVE")
 check(B.shown, "not back after reviving")
 
--- Mover: en forma normal se ve para acomodarla, se arrastra y se guarda.
-G.powerType, G.form, G.mana = 0, 0, 2400
-Fire("UPDATE_SHAPESHIFT_FORM")
-check(not B.shown, "visible in caster before unlocking")
-SlashCmdList.MANADRUIDA("mover")
-check(B.shown and B.mouse and B.hint.shown and B.border[2] == 0.82, "unlock")
-check(B.text.text == "2400 / 2400", "unlocked text in caster")
-Drag(B, "CENTER", 40, -200)
+-- Arrastrar sin comandos; fija no se mueve ni recibe clics.
+Drag(B, "TOPLEFT", 40, -200)
 local pos = ManaDruidaDB.position
-check(pos and pos[1] == "CENTER" and pos[3] == 40 and pos[4] == -200, "position not saved")
-SlashCmdList.MANADRUIDA("mover")
-check(not B.shown and not B.mouse and not B.hint.shown and B.border[1] == 0, "lock")
+check(pos and pos[1] == "TOPLEFT" and pos[3] == 40 and pos[4] == -200, "position not saved")
+check(B.border[1] == 0, "border stayed gold after dragging")
+SlashCmdList.MANADRUIDA("fijar")
+check(ManaDruidaDB.locked and B.mouse == false and ChatHas("barra fija"), "lock")
 Drag(B, "CENTER", 99, 99)
 check(ManaDruidaDB.position[3] == 40, "moved while locked")
+SlashCmdList.MANADRUIDA("fijar")
+check(not ManaDruidaDB.locked and B.mouse == true, "unlock")
 
--- Tamaño.
+-- Tamaño y ayuda.
 SlashCmdList.MANADRUIDA("tamaño 1,5")
 check(ManaDruidaDB.scale == 1.5 and B.scale == 1.5, "scale")
 SlashCmdList.MANADRUIDA("tamaño 9")
 check(ManaDruidaDB.scale == 1.5 and ChatHas("poné un tamaño entre"), "bad scale accepted")
 SlashCmdList.MANADRUIDA("")
-check(ChatHas("/mana mover") and ChatHas("/mana reiniciar"), "help")
+check(ChatHas("arrastrala con el mouse") and ChatHas("/mana fijar") and ChatHas("/mana formas"), "help")
 
 if flavor == "forever" then
 	-- Valores secretos en combate: la barra sigue, sin cuentas.
@@ -135,12 +132,23 @@ G.costs = { [768] = { { type = 0, cost = 500 } } }
 LoadAddon(ADDON)
 local B = ManaDruidaBar
 local p = B.points[1]
-check(p[1] == "CENTER" and p[2] == UIParent and p[4] == 40 and p[5] == -200, "position not restored")
+check(p[1] == "TOPLEFT" and p[2] == UIParent and p[4] == 40 and p[5] == -200, "position not restored")
 check(B.scale == 1.5, "scale not restored")
-check(not ChatHas("en oso o gato vas a ver tu maná"), "welcome shown again")
+check(ChatHas("1.1.0 lista"), "no loaded message after reload")
+SlashCmdList.MANADRUIDA("fijar")
 SlashCmdList.MANADRUIDA("reiniciar")
 p = B.points[1]
-check(ManaDruidaDB.position == nil and ManaDruidaDB.scale == nil and p[2] == PlayerFrame and B.scale == 1, "reset")
+check(ManaDruidaDB.position == nil and ManaDruidaDB.scale == nil and not ManaDruidaDB.locked and B.mouse == true
+	and p[1] == "CENTER" and p[2] == UIParent and p[5] == -100 and B.scale == 1, "reset")
+"""
+
+# Quien venía de la 1.0 con la barra junto al retrato: arranca en el medio una vez.
+UPGRADE = r"""
+SetFlavor(FLAVOR)
+ManaDruidaDB = { position = { "TOPLEFT", "TOPLEFT", 300, -80 }, welcomed = true }
+LoadAddon(ADDON)
+local p = ManaDruidaBar.points[1]
+check(p[1] == "CENTER" and p[5] == -100 and ManaDruidaDB.v11, "1.0 position kept after upgrade")
 """
 
 NOT_DRUID = r"""
@@ -191,7 +199,8 @@ def main():
             fails, saved = run(flavor, body)
             if name == "druida":
                 fails2, _ = run(flavor, RELOAD, saved)
-                fails = "\n".join(x for x in (fails, fails2) if x)
+                fails3, _ = run(flavor, UPGRADE)
+                fails = "\n".join(x for x in (fails, fails2, fails3) if x)
             print(f"== {flavor}: {name} -- {'OK' if not fails else 'FALLAS'}")
             if fails:
                 ok = False

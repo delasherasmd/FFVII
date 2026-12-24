@@ -1,18 +1,23 @@
--- Mana Druida: tu maná a la vista cuando sos oso o gato, y cuántos cambios de forma te alcanzan.
+-- Mana Druida: tu maná siempre a la vista con el druida, también en oso y gato,
+-- y cuántos cambios de forma te alcanzan.
 local ADDON_NAME = ...
 
 local PREFIX = "|cffff7d0aMana Druida:|r "
 local MANA = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
 local POLL = 0.1 -- cada cuánto se relee el maná mientras se ve la barra (segundos)
 local MIN_SCALE, MAX_SCALE = 0.5, 2.5
-local FOREVER = WOW_PROJECT_ID ~= nil and WOW_PROJECT_ID == WOW_PROJECT_MAINLINE -- Forever usa el cliente moderno
+local START_X, START_Y = 0, -100 -- al principio: en el medio, un poco abajo de tu personaje
 
 local db, bar
-local unlocked = false
 local elapsedSincePoll = 0
 
 local function Print(message)
 	DEFAULT_CHAT_FRAME:AddMessage(PREFIX .. message)
+end
+
+local function Version()
+	local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	return get and get(ADDON_NAME, "Version") or ""
 end
 
 -- En el cliente moderno algunos valores pueden venir "secretos" en combate: se pueden mostrar en la barra,
@@ -38,16 +43,16 @@ local function ShiftCost()
 	return nil
 end
 
--- Oso y gato usan furia y energía; viaje, acuática y lechúcico siguen con maná y ya se ve en el retrato.
+-- Oso y gato usan furia y energía; las demás formas siguen con maná.
 local function InAnimalForm()
 	local powerType = UnitPowerType("player")
 	return powerType ~= nil and not IsSecret(powerType) and powerType ~= MANA
 end
 
 local function ShouldShow()
-	if unlocked then return true end
 	if UnitIsDeadOrGhost("player") then return false end
-	return InAnimalForm()
+	if db.onlyForms then return InAnimalForm() end
+	return true
 end
 
 local function Update()
@@ -99,14 +104,8 @@ local function PlaceBar()
 	local position = db.position
 	if position then
 		bar:SetPoint(position[1], UIParent, position[2], position[3], position[4])
-	elseif PlayerFrame and FOREVER then
-		-- Debajo del retrato, para no tapar los puntos de combo que el juego pone ahí abajo.
-		bar:SetPoint("TOP", PlayerFrame, "BOTTOM", 30, -2)
-	elseif PlayerFrame then
-		-- Justo debajo de la barra de furia o energía del retrato.
-		bar:SetPoint("TOPLEFT", PlayerFrame, "TOPLEFT", 100, -67)
 	else
-		bar:SetPoint("CENTER", UIParent, "CENTER", 0, -160)
+		bar:SetPoint("CENTER", UIParent, "CENTER", START_X, START_Y)
 	end
 	bar:SetScale(db.scale or 1)
 end
@@ -116,24 +115,17 @@ local function SavePosition()
 	db.position = { point, relativePoint, x, y }
 end
 
-local function SetUnlocked(value)
-	unlocked = value
-	bar:EnableMouse(value)
-	bar.hint:SetShown(value)
-	if value then
-		bar:SetBackdropBorderColor(1, 0.82, 0, 1)
-	else
-		bar:SetBackdropBorderColor(0, 0, 0, 1)
-		bar:StopMovingOrSizing()
-	end
-	Update()
+-- Suelta se arrastra con el mouse; fija no recibe clics, así no estorba.
+local function ApplyLock()
+	bar:EnableMouse(not db.locked)
+	if db.locked then bar:StopMovingOrSizing() end
 end
 
 -- Barra ---------------------------------------------------------------------------------------------
 
 local function CreateBar()
 	bar = CreateFrame("StatusBar", "ManaDruidaBar", UIParent, "BackdropTemplate")
-	bar:SetSize(FOREVER and 118 or 104, 12)
+	bar:SetSize(130, 14)
 	bar:SetFrameStrata("MEDIUM")
 	bar:SetClampedToScreen(true)
 	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
@@ -157,7 +149,7 @@ local function CreateBar()
 	-- Raya dorada: desde ahí te alcanza para un cambio de forma.
 	local mark = bar:CreateTexture(nil, "OVERLAY")
 	mark:SetColorTexture(1, 0.82, 0, 0.9)
-	mark:SetSize(2, 12)
+	mark:SetSize(2, 14)
 	mark:Hide()
 	bar.mark = mark
 
@@ -169,24 +161,27 @@ local function CreateBar()
 	shifts:SetPoint("LEFT", bar, "RIGHT", 4, 0)
 	bar.shifts = shifts
 
-	local hint = bar:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	hint:SetPoint("BOTTOM", bar, "TOP", 0, 3)
-	hint:SetText("Arrastrame. /mana mover para fijarla.")
-	hint:Hide()
-	bar.hint = hint
-
-	-- Fija no recibe clics, así no estorba; con /mana mover se puede arrastrar.
-	bar:EnableMouse(false)
 	bar:SetMovable(true)
 	bar:RegisterForDrag("LeftButton")
 	bar:SetScript("OnDragStart", function(self)
-		if unlocked then self:StartMoving() end
+		if db.locked then return end
+		self:SetBackdropBorderColor(1, 0.82, 0, 1)
+		self:StartMoving()
 	end)
 	bar:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
 		self:SetUserPlaced(false) -- la posición la guarda el addon, no el juego
+		self:SetBackdropBorderColor(0, 0, 0, 1)
 		SavePosition()
 	end)
+	bar:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine("Mana Druida")
+		GameTooltip:AddLine("Arrastrala para moverla.", 1, 1, 1)
+		GameTooltip:AddLine("/mana fijar: dejarla quieta. /mana: más opciones.", 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	bar:SetScript("OnUpdate", function(_, elapsed)
 		elapsedSincePoll = elapsedSincePoll + elapsed
 		if elapsedSincePoll >= POLL then
@@ -196,15 +191,18 @@ local function CreateBar()
 	end)
 	bar:Hide()
 	PlaceBar()
+	ApplyLock()
 end
 
 -- Comandos y arranque -------------------------------------------------------------------------------
 
 local function Help()
-	Print("tu maná aparece solo en forma de oso o gato. A la derecha, cuántos cambios de forma te alcanzan; la raya dorada marca lo que cuesta uno.")
-	Print("/mana mover: desbloquear para arrastrarla (otra vez para fijarla).")
+	Print("tu maná siempre a la vista. A la derecha, cuántos cambios de forma te alcanzan; la raya dorada marca lo que cuesta uno.")
+	Print("Para moverla, arrastrala con el mouse.")
+	Print("/mana fijar: dejarla quieta y que no reciba clics (otra vez para soltarla).")
+	Print("/mana formas: mostrarla solo en oso y gato, o siempre.")
 	Print("/mana tamaño 1.3: más grande o más chica (de 0.5 a 2.5).")
-	Print("/mana reiniciar: volver al lugar y tamaño de siempre.")
+	Print("/mana reiniciar: volver al medio de la pantalla y al tamaño de siempre.")
 end
 
 SLASH_MANADRUIDA1 = "/mana"
@@ -215,9 +213,15 @@ SlashCmdList.MANADRUIDA = function(input)
 		return
 	end
 	local command, rest = strtrim(input or ""):lower():match("^(%S*)%s*(.-)$")
-	if command == "mover" then
-		SetUnlocked(not unlocked)
-		Print(unlocked and "barra desbloqueada: arrastrala adonde quieras." or "barra fija.")
+	if command == "fijar" or command == "mover" then
+		db.locked = not db.locked
+		ApplyLock()
+		Print(db.locked and "barra fija: ya no se mueve ni recibe clics. /mana fijar para soltarla."
+			or "barra suelta: arrastrala adonde quieras.")
+	elseif command == "formas" then
+		db.onlyForms = not db.onlyForms
+		Update()
+		Print(db.onlyForms and "la barra aparece solo en forma de oso o gato." or "la barra se ve siempre.")
 	elseif command == "tamaño" or command == "tamano" or command == "escala" then
 		local scale = tonumber((rest:gsub(",", ".")))
 		if not scale or scale < MIN_SCALE or scale > MAX_SCALE then
@@ -229,10 +233,11 @@ SlashCmdList.MANADRUIDA = function(input)
 		Update()
 		Print(format("tamaño %.1f.", scale))
 	elseif command == "reiniciar" or command == "reset" then
-		db.position, db.scale = nil, nil
+		db.position, db.scale, db.locked = nil, nil, nil
 		PlaceBar()
+		ApplyLock()
 		Update()
-		Print("barra en su lugar y tamaño de siempre.")
+		Print("barra en el medio de la pantalla, con el tamaño de siempre.")
 	else
 		Help()
 	end
@@ -254,6 +259,10 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		if class ~= "DRUID" then return end
 		db = db or ManaDruidaDB or {}
 		ManaDruidaDB = db
+		-- La 1.0 guardaba un lugar junto al retrato; la 1.1 arranca en el medio de la pantalla.
+		if not db.v11 then
+			db.v11, db.position, db.welcomed = true, nil, nil
+		end
 		CreateBar()
 		-- Cualquier cambio de forma, maná, muerte o talentos actualiza al instante; el resto lo cubre el repaso.
 		for _, name in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "UNIT_DISPLAYPOWER",
@@ -261,10 +270,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
 			"PLAYER_UNGHOST", "SPELLS_CHANGED" }) do
 			pcall(self.RegisterEvent, self, name)
 		end
-		if not db.welcomed then
-			db.welcomed = true
-			Print("en oso o gato vas a ver tu maná. /mana para moverla o agrandarla.")
-		end
+		Print(format("%s lista. Arrastrá la barra para moverla; /mana para opciones.", Version()))
 		Update()
 		return
 	end
