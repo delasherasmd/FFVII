@@ -5,7 +5,7 @@ Addon para **WoW Forever** y **WoW Classic Era**. Cuando tu druida está en **fo
 ## Qué muestra
 
 - **La barra de maná** con el número: por ejemplo `1520 / 2400`. Se actualiza diez veces por segundo.
-- **Cuántos cambios de forma te alcanzan**, a la derecha, cuando estás transformado: `3 cambios`. Es lo que necesitás para el *powershifting*: salir y volver a entrar en la forma para recargar energía o furia. En dorado si te alcanza para al menos uno; en rojo si no te alcanza para ninguno (`0 cambios`).
+- **Cuántos cambios de forma te alcanzan**: el número a la derecha de la barra, cuando estás transformado, por ejemplo `3`. Es lo que necesitás para el *powershifting*: salir y volver a entrar en la forma para recargar energía o furia. En dorado si te alcanza para al menos uno; en rojo si no te alcanza para ninguno (`0`).
 - **Una raya dorada** sobre la barra: marca lo que cuesta un cambio de forma. Si el maná está a la derecha de la raya, podés cambiar.
 - **Un borde fino dorado**, con las puntas redondeadas. Se ilumina cuando pasás el mouse y más cuando la arrastrás. La parte vacía se ve azul oscuro y una punta brillante marca dónde termina tu maná.
 
@@ -17,7 +17,7 @@ El costo lo pide al juego para la forma en la que estás, así que tiene en cuen
 - **Se ve siempre con el druida**, en cualquier forma. Con `/mana formas` aparece solo en oso y gato.
 - **Muerto:** no se ve.
 - **Otras clases:** el addon no hace nada.
-- **Al entrar** avisa en el chat: "Mana Druida: 1.1.2 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
+- **Al entrar** avisa en el chat: "Mana Druida: 1.1.3 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
 
 ## Comandos
 
@@ -35,7 +35,7 @@ Copiá la carpeta `ManaDruida` a `World of Warcraft\<versión>\Interface\AddOns\
 
 ## Notas
 
-- En Forever, el cliente moderno puede esconder algunos números durante el combate. Si pasa, la barra se sigue moviendo y el número y los cambios vuelven en cuanto el juego los deja leer.
+- En Forever, el cliente moderno puede esconder algunos números durante el combate. Si pasa, la barra se sigue moviendo y los números vuelven en cuanto el juego los deja leer.
 - Si venías de la 1.0, la barra vuelve una vez al medio de la pantalla.
 
 Adentro de la carpeta `ManaDruida` hay tres archivos de arranque, como en Questie: `ManaDruida_Forever.toc` para Forever, `ManaDruida_Vanilla.toc` para Classic Era y `ManaDruida.toc` de respaldo. Si en la lista de AddOns no la ves, escribí su nombre en el buscador de arriba.

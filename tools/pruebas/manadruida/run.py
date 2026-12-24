@@ -28,7 +28,7 @@ local B = ManaDruidaBar
 check(B ~= nil, "no bar for a druid")
 local ev = T.frames[1]
 check(ev.events.UPDATE_SHAPESHIFT_FORM and ev.events.UNIT_DISPLAYPOWER and ev.events.SPELLS_CHANGED, "shapeshift events not registered")
-check(ChatHas("1.1.2 lista"), "no loaded message")
+check(ChatHas("1.1.3 lista"), "no loaded message")
 -- Al principio: en el medio de la pantalla, visible y suelta para arrastrar.
 local p = B.points[1]
 check(p[1] == "CENTER" and p[2] == UIParent and p[3] == "CENTER" and p[4] == 0 and p[5] == -100, "default position not centered")
@@ -41,13 +41,13 @@ check(B.text.parent == B.edge and B.shifts.parent == B.edge, "text under the bor
 check(not B.spark.shown, "spark shown with full mana")
 check(B.mouse == true, "not draggable by default")
 B.scripts.OnEnter(B)
-check(GameTooltip.lines and GameTooltip.lines[2] == "Arrastrala para moverla.", "no drag tooltip")
+check(GameTooltip.lines and GameTooltip.lines[3] == "Arrastrala para moverla." and GameTooltip.lines[2]:find("cambios de forma"), "no drag tooltip")
 
 -- Gato: maná, cuántos cambios y la raya del costo.
 G.powerType, G.form, G.mana = 3, 3, 1520
 Fire("UPDATE_SHAPESHIFT_FORM")
 check(B.shown and B.text.text == "1520 / 2400" and B.value == 1520 and B.max == 2400, "cat text: " .. tostring(B.text.text))
-check(B.shifts.text == "3 cambios" and B.shifts.color[1] == 1 and B.shifts.color[2] == 0.82, "cat shifts: " .. tostring(B.shifts.text))
+check(B.shifts.text == "3" and B.shifts.color[1] == 1 and B.shifts.color[2] == 0.82, "cat shifts: " .. tostring(B.shifts.text))
 check(B.mark.shown and math.abs(B.mark.points[1][4] - 130 * 500 / 2400) < 0.01, "cost mark position")
 check(B.spark.shown and math.abs(B.spark.points[1][4] - 130 * 1520 / 2400) < 0.01, "spark position")
 
@@ -57,10 +57,10 @@ Tick(B, 0.05)
 check(B.text.text == "1520 / 2400", "polled too early")
 Tick(B, 0.06)
 check(B.text.text == "400 / 2400", "poll did not update: " .. tostring(B.text.text))
-check(B.shifts.text == "0 cambios" and B.shifts.color[2] == 0.25, "no mana shown in red")
+check(B.shifts.text == "0" and B.shifts.color[2] == 0.25, "no mana shown in red")
 G.mana = 500
 Fire("UNIT_POWER_UPDATE", "player", "MANA")
-check(B.shifts.text == "1 cambio", "singular: " .. tostring(B.shifts.text))
+check(B.shifts.text == "1", "one shift: " .. tostring(B.shifts.text))
 G.mana = 10
 Fire("UNIT_POWER_UPDATE", "target", "MANA")
 check(B.text.text == "500 / 2400", "reacted to another unit")
@@ -68,7 +68,7 @@ check(B.text.text == "500 / 2400", "reacted to another unit")
 -- Oso, y sin costo conocido.
 G.powerType, G.form, G.mana = 1, 1, 1520
 Fire("UPDATE_SHAPESHIFT_FORM")
-check(B.shown and B.shifts.text == "2 cambios", "bear shifts: " .. tostring(B.shifts.text))
+check(B.shown and B.shifts.text == "2", "bear shifts: " .. tostring(B.shifts.text))
 G.costs[9634] = {}
 Fire("SPELLS_CHANGED")
 check(B.shown and B.text.text == "1520 / 2400" and B.shifts.text == "" and not B.mark.shown, "unknown cost")
@@ -130,7 +130,7 @@ if flavor == "forever" then
 	check(B.shown and B.value == G.mana and B.text.text == "" and B.shifts.text == "" and not B.mark.shown and not B.spark.shown, "secret values")
 	G.mana = 1800
 	Tick(B, 0.2)
-	check(B.text.text == "1800 / 2400" and B.shifts.text == "3 cambios", "back after secret values")
+	check(B.text.text == "1800 / 2400" and B.shifts.text == "3", "back after secret values")
 	G.powerType, G.form = 0, 0
 	Fire("UPDATE_SHAPESHIFT_FORM")
 end
@@ -147,7 +147,7 @@ local B = ManaDruidaBar
 local p = B.points[1]
 check(p[1] == "TOPLEFT" and p[2] == UIParent and p[4] == 40 and p[5] == -200, "position not restored")
 check(B.scale == 1.5, "scale not restored")
-check(ChatHas("1.1.2 lista"), "no loaded message after reload")
+check(ChatHas("1.1.3 lista"), "no loaded message after reload")
 SlashCmdList.MANADRUIDA("fijar")
 SlashCmdList.MANADRUIDA("reiniciar")
 p = B.points[1]

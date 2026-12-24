@@ -95,7 +95,7 @@ local function Update()
 	local cost = ShiftCost()
 	if cost and maximum > 0 then
 		local shifts = math.floor(current / cost)
-		bar.shifts:SetText(format("%d %s", shifts, shifts == 1 and "cambio" or "cambios"))
+		bar.shifts:SetText(tostring(shifts)) -- solo el número: cuántos cambios de forma te alcanzan
 		if shifts > 0 then
 			bar.shifts:SetTextColor(1, 0.82, 0)
 		else
@@ -217,6 +217,7 @@ local function CreateBar()
 		SetEdge(EDGE_HOVER)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine("Mana Druida")
+		GameTooltip:AddLine("El número de la derecha: cuántos cambios de forma te alcanzan.", 1, 1, 1)
 		GameTooltip:AddLine("Arrastrala para moverla.", 1, 1, 1)
 		GameTooltip:AddLine("/mana fijar: dejarla quieta. /mana: más opciones.", 1, 1, 1)
 		GameTooltip:Show()
@@ -240,7 +241,7 @@ end
 -- Comandos y arranque -------------------------------------------------------------------------------
 
 local function Help()
-	Print("tu maná siempre a la vista. A la derecha, cuántos cambios de forma te alcanzan; la raya dorada marca lo que cuesta uno.")
+	Print("tu maná siempre a la vista. El número a la derecha dice cuántos cambios de forma te alcanzan (en rojo, ninguno); la raya dorada marca lo que cuesta uno.")
 	Print("Para moverla, arrastrala con el mouse.")
 	Print("/mana fijar: dejarla quieta y que no reciba clics (otra vez para soltarla).")
 	Print("/mana formas: mostrarla solo en oso y gato, o siempre.")

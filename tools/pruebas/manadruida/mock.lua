@@ -77,7 +77,7 @@ PlayerFrame = NewWidget("Button", "PlayerFrame")
 GameTooltip = NewWidget("GameTooltip", "GameTooltip")
 function GameTooltip:SetOwner() self.lines = {} end
 function GameTooltip:AddLine(text) table.insert(self.lines, text) end
-C_AddOns = { GetAddOnMetadata = function(_, field) if field == "Version" then return "1.1.2" end end }
+C_AddOns = { GetAddOnMetadata = function(_, field) if field == "Version" then return "1.1.3" end end }
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) table.insert(T.chat, m) end }
 SlashCmdList = {}
 Enum = { PowerType = { Mana = 0, Rage = 1, Energy = 3 } }
