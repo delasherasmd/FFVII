@@ -28,11 +28,17 @@ local B = ManaDruidaBar
 check(B ~= nil, "no bar for a druid")
 local ev = T.frames[1]
 check(ev.events.UPDATE_SHAPESHIFT_FORM and ev.events.UNIT_DISPLAYPOWER and ev.events.SPELLS_CHANGED, "shapeshift events not registered")
-check(ChatHas("1.1.1 lista"), "no loaded message")
+check(ChatHas("1.1.2 lista"), "no loaded message")
 -- Al principio: en el medio de la pantalla, visible y suelta para arrastrar.
 local p = B.points[1]
 check(p[1] == "CENTER" and p[2] == UIParent and p[3] == "CENTER" and p[4] == 0 and p[5] == -100, "default position not centered")
 check(B.shown and B.text.text == "2400 / 2400" and B.shifts.text == "", "not visible in caster form")
+-- Borde fino dorado apagado, por fuera de la barra; con el maná lleno no hay punta brillante.
+check(B.edge and B.edge.template == "BackdropTemplate" and B.edge.parent == B, "no border frame")
+check(B.edge.border and B.edge.border[1] == 0.78 and B.edge.border[2] == 0.66, "border color")
+check(B.edge.points[1][4] == -3 and B.edge.points[2][4] == 3, "border not just outside the bar")
+check(B.text.parent == B.edge and B.shifts.parent == B.edge, "text under the border")
+check(not B.spark.shown, "spark shown with full mana")
 check(B.mouse == true, "not draggable by default")
 B.scripts.OnEnter(B)
 check(GameTooltip.lines and GameTooltip.lines[2] == "Arrastrala para moverla.", "no drag tooltip")
@@ -43,6 +49,7 @@ Fire("UPDATE_SHAPESHIFT_FORM")
 check(B.shown and B.text.text == "1520 / 2400" and B.value == 1520 and B.max == 2400, "cat text: " .. tostring(B.text.text))
 check(B.shifts.text == "3 cambios" and B.shifts.color[1] == 1 and B.shifts.color[2] == 0.82, "cat shifts: " .. tostring(B.shifts.text))
 check(B.mark.shown and math.abs(B.mark.points[1][4] - 130 * 500 / 2400) < 0.01, "cost mark position")
+check(B.spark.shown and math.abs(B.spark.points[1][4] - 130 * 1520 / 2400) < 0.01, "spark position")
 
 -- El maná baja: lo toma el repaso aunque el juego no avise.
 G.mana = 400
@@ -93,7 +100,13 @@ check(B.shown, "not back after reviving")
 Drag(B, "TOPLEFT", 40, -200)
 local pos = ManaDruidaDB.position
 check(pos and pos[1] == "TOPLEFT" and pos[3] == 40 and pos[4] == -200, "position not saved")
-check(B.border[1] == 0, "border stayed gold after dragging")
+check(B.edge.border[1] == 0.78, "border stayed bright after dragging")
+B.scripts.OnDragStart(B)
+check(B.edge.border[1] == 1 and B.edge.border[2] == 0.82, "border not bright while dragging")
+B.scripts.OnDragStop(B)
+B.scripts.OnLeave(B)
+check(B.edge.border[1] == 0.78, "border not back after leaving")
+Drag(B, "TOPLEFT", 40, -200)
 SlashCmdList.MANADRUIDA("fijar")
 check(ManaDruidaDB.locked and B.mouse == false and ChatHas("barra fija"), "lock")
 Drag(B, "CENTER", 99, 99)
@@ -114,7 +127,7 @@ if flavor == "forever" then
 	G.powerType, G.form = 3, 3
 	G.mana = Secret()
 	Fire("UPDATE_SHAPESHIFT_FORM")
-	check(B.shown and B.value == G.mana and B.text.text == "" and B.shifts.text == "" and not B.mark.shown, "secret values")
+	check(B.shown and B.value == G.mana and B.text.text == "" and B.shifts.text == "" and not B.mark.shown and not B.spark.shown, "secret values")
 	G.mana = 1800
 	Tick(B, 0.2)
 	check(B.text.text == "1800 / 2400" and B.shifts.text == "3 cambios", "back after secret values")
@@ -134,7 +147,7 @@ local B = ManaDruidaBar
 local p = B.points[1]
 check(p[1] == "TOPLEFT" and p[2] == UIParent and p[4] == 40 and p[5] == -200, "position not restored")
 check(B.scale == 1.5, "scale not restored")
-check(ChatHas("1.1.1 lista"), "no loaded message after reload")
+check(ChatHas("1.1.2 lista"), "no loaded message after reload")
 SlashCmdList.MANADRUIDA("fijar")
 SlashCmdList.MANADRUIDA("reiniciar")
 p = B.points[1]

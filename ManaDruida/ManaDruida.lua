@@ -7,6 +7,10 @@ local MANA = (Enum and Enum.PowerType and Enum.PowerType.Mana) or 0
 local POLL = 0.1 -- cada cuánto se relee el maná mientras se ve la barra (segundos)
 local MIN_SCALE, MAX_SCALE = 0.5, 2.5
 local START_X, START_Y = 0, -100 -- al principio: en el medio, un poco abajo de tu personaje
+local WIDTH, HEIGHT = 130, 14
+local EDGE = { 0.78, 0.66, 0.42, 1 }     -- borde dorado apagado, como los marcos clásicos
+local EDGE_HOVER = { 0.95, 0.85, 0.6, 1 } -- con el mouse encima
+local EDGE_DRAG = { 1, 0.82, 0, 1 }      -- mientras la arrastrás
 
 local db, bar
 local elapsedSincePoll = 0
@@ -71,6 +75,7 @@ local function Update()
 		bar.text:SetText("")
 		bar.shifts:SetText("")
 		bar.mark:Hide()
+		bar.spark:Hide()
 		return
 	end
 	maximum = maximum or 0
@@ -78,6 +83,14 @@ local function Update()
 	bar:SetMinMaxValues(0, math.max(1, maximum))
 	bar:SetValue(current)
 	bar.text:SetText(format("%d / %d", current, maximum))
+	local fill = maximum > 0 and current / maximum or 0
+	if fill > 0 and fill < 1 then
+		bar.spark:ClearAllPoints()
+		bar.spark:SetPoint("CENTER", bar, "LEFT", bar:GetWidth() * fill, 0)
+		bar.spark:Show()
+	else
+		bar.spark:Hide()
+	end
 
 	local cost = ShiftCost()
 	if cost and maximum > 0 then
@@ -123,65 +136,95 @@ end
 
 -- Barra ---------------------------------------------------------------------------------------------
 
+local function SetEdge(color)
+	bar.edge:SetBackdropBorderColor(color[1], color[2], color[3], color[4])
+end
+
 local function CreateBar()
-	bar = CreateFrame("StatusBar", "ManaDruidaBar", UIParent, "BackdropTemplate")
-	bar:SetSize(130, 14)
+	bar = CreateFrame("StatusBar", "ManaDruidaBar", UIParent)
+	bar:SetSize(WIDTH, HEIGHT)
 	bar:SetFrameStrata("MEDIUM")
 	bar:SetClampedToScreen(true)
 	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
 	local color = PowerBarColor and PowerBarColor["MANA"]
-	if color then
-		bar:SetStatusBarColor(color.r, color.g, color.b)
-	else
-		bar:SetStatusBarColor(0, 0, 1)
-	end
-	bar:SetBackdrop({
-		bgFile = "Interface\\Buttons\\WHITE8x8",
-		edgeFile = "Interface\\Buttons\\WHITE8x8",
-		edgeSize = 1,
-		insets = { left = 0, right = 0, top = 0, bottom = 0 },
-	})
-	bar:SetBackdropColor(0, 0, 0, 0.65)
-	bar:SetBackdropBorderColor(0, 0, 0, 1)
+	local r, g, b = 0, 0.55, 1
+	if color then r, g, b = color.r, color.g, color.b end
+	bar:SetStatusBarColor(r, g, b)
 	bar:SetMinMaxValues(0, 1)
 	bar:SetValue(0)
+
+	-- Fondo: el mismo azul, bien oscuro, para que se vea cuánto falta.
+	local background = bar:CreateTexture(nil, "BACKGROUND")
+	background:SetAllPoints()
+	background:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+	background:SetVertexColor(r * 0.18, g * 0.18, b * 0.25, 0.9)
+	bar.background = background
+
+	-- Un brillo suave arriba, como vidrio.
+	local shine = bar:CreateTexture(nil, "OVERLAY")
+	shine:SetColorTexture(1, 1, 1, 0.08)
+	shine:SetPoint("TOPLEFT", 0, 0)
+	shine:SetPoint("TOPRIGHT", 0, 0)
+	shine:SetHeight(HEIGHT / 2)
+
+	-- Borde fino y redondeado, apenas por fuera de la barra.
+	local edge = CreateFrame("Frame", nil, bar, "BackdropTemplate")
+	edge:SetPoint("TOPLEFT", bar, "TOPLEFT", -3, 3)
+	edge:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 3, -3)
+	edge:SetFrameLevel((bar:GetFrameLevel() or 1) + 2)
+	edge:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 10 })
+	bar.edge = edge
+	SetEdge(EDGE)
+
+	-- Punta brillante donde termina el maná.
+	local spark = bar:CreateTexture(nil, "OVERLAY")
+	spark:SetColorTexture(1, 1, 1, 0.7)
+	spark:SetBlendMode("ADD")
+	spark:SetSize(2, HEIGHT)
+	spark:Hide()
+	bar.spark = spark
 
 	-- Raya dorada: desde ahí te alcanza para un cambio de forma.
 	local mark = bar:CreateTexture(nil, "OVERLAY")
 	mark:SetColorTexture(1, 0.82, 0, 0.9)
-	mark:SetSize(2, 14)
+	mark:SetSize(2, HEIGHT)
 	mark:Hide()
 	bar.mark = mark
 
-	local text = bar:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
-	text:SetPoint("CENTER", 0, 0)
+	-- El texto va en el marco del borde, así nada lo tapa.
+	local text = edge:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
+	text:SetPoint("CENTER", bar, "CENTER", 0, 0)
 	bar.text = text
 
-	local shifts = bar:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
-	shifts:SetPoint("LEFT", bar, "RIGHT", 4, 0)
+	local shifts = edge:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
+	shifts:SetPoint("LEFT", bar, "RIGHT", 7, 0)
 	bar.shifts = shifts
 
 	bar:SetMovable(true)
 	bar:RegisterForDrag("LeftButton")
 	bar:SetScript("OnDragStart", function(self)
 		if db.locked then return end
-		self:SetBackdropBorderColor(1, 0.82, 0, 1)
+		SetEdge(EDGE_DRAG)
 		self:StartMoving()
 	end)
 	bar:SetScript("OnDragStop", function(self)
 		self:StopMovingOrSizing()
 		self:SetUserPlaced(false) -- la posición la guarda el addon, no el juego
-		self:SetBackdropBorderColor(0, 0, 0, 1)
+		SetEdge(EDGE)
 		SavePosition()
 	end)
 	bar:SetScript("OnEnter", function(self)
+		SetEdge(EDGE_HOVER)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:AddLine("Mana Druida")
 		GameTooltip:AddLine("Arrastrala para moverla.", 1, 1, 1)
 		GameTooltip:AddLine("/mana fijar: dejarla quieta. /mana: más opciones.", 1, 1, 1)
 		GameTooltip:Show()
 	end)
-	bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	bar:SetScript("OnLeave", function()
+		SetEdge(EDGE)
+		GameTooltip:Hide()
+	end)
 	bar:SetScript("OnUpdate", function(_, elapsed)
 		elapsedSincePoll = elapsedSincePoll + elapsed
 		if elapsedSincePoll >= POLL then

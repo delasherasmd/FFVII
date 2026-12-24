@@ -7,6 +7,7 @@ Addon para **WoW Forever** y **WoW Classic Era**. Cuando tu druida está en **fo
 - **La barra de maná** con el número: por ejemplo `1520 / 2400`. Se actualiza diez veces por segundo.
 - **Cuántos cambios de forma te alcanzan**, a la derecha, cuando estás transformado: `3 cambios`. Es lo que necesitás para el *powershifting*: salir y volver a entrar en la forma para recargar energía o furia. En dorado si te alcanza para al menos uno; en rojo si no te alcanza para ninguno (`0 cambios`).
 - **Una raya dorada** sobre la barra: marca lo que cuesta un cambio de forma. Si el maná está a la derecha de la raya, podés cambiar.
+- **Un borde fino dorado**, con las puntas redondeadas. Se ilumina cuando pasás el mouse y más cuando la arrastrás. La parte vacía se ve azul oscuro y una punta brillante marca dónde termina tu maná.
 
 El costo lo pide al juego para la forma en la que estás, así que tiene en cuenta los talentos que lo bajan.
 
@@ -16,7 +17,7 @@ El costo lo pide al juego para la forma en la que estás, así que tiene en cuen
 - **Se ve siempre con el druida**, en cualquier forma. Con `/mana formas` aparece solo en oso y gato.
 - **Muerto:** no se ve.
 - **Otras clases:** el addon no hace nada.
-- **Al entrar** avisa en el chat: "Mana Druida: 1.1.1 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
+- **Al entrar** avisa en el chat: "Mana Druida: 1.1.2 lista". Si no ves ese mensaje con un druida, el addon no cargó: revisá que esté tildado en AddOns.
 
 ## Comandos
 
